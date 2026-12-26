@@ -17,6 +17,10 @@ public class LibraryItemCandidate
 
     public int? ProductionYear { get; set; }
 
+    public List<int> SeasonNumbers { get; set; } = [];
+
+    public List<string> SeasonNames { get; set; } = [];
+
     public Dictionary<string, string> ProviderIds { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
@@ -45,6 +49,15 @@ public class LibraryMatchResult
 
     [JsonPropertyName("confidence")]
     public double Confidence { get; set; }
+
+    [JsonPropertyName("matchedSeasonNumber")]
+    public int? MatchedSeasonNumber { get; set; }
+
+    [JsonPropertyName("librarySeasonCount")]
+    public int? LibrarySeasonCount { get; set; }
+
+    [JsonPropertyName("matchDetail")]
+    public string? MatchDetail { get; set; }
 
     [JsonPropertyName("tmdbId")]
     public string? TmdbId { get; set; }

@@ -520,8 +520,12 @@
                     grid.innerHTML = data.items.map(item => {
                         const inLib = item.libraryMatch && item.libraryMatch.isInLibrary;
                         const req = item.request;
+                        const seasonLabel = inLib && item.libraryMatch.matchedSeasonNumber ? (' · S' + item.libraryMatch.matchedSeasonNumber) : '';
+                        const matchTip = inLib
+                            ? (item.libraryMatch.matchDetail || ('Matched via ' + item.libraryMatch.matchMethod)) + ' (' + Math.round(item.libraryMatch.confidence * 100) + '%)'
+                            : '';
                         let badgeHtml = inLib
-                            ? '<span class="mal-badge in-lib" title="Matched via ' + escapeHtml(item.libraryMatch.matchMethod) + ' (' + Math.round(item.libraryMatch.confidence * 100) + '%)">In Library</span>'
+                            ? '<span class="mal-badge in-lib" title="' + escapeHtml(matchTip) + '">In Library' + escapeHtml(seasonLabel) + '</span>'
                             : '<span class="mal-badge missing">Not in Library</span>';
 
                         if (!inLib && req) {
