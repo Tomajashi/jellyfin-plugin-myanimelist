@@ -14,15 +14,26 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
     public void RegisterServices(IServiceCollection serviceCollection, IServerApplicationHost applicationHost)
     {
         serviceCollection.AddMemoryCache();
+
         serviceCollection.AddHttpClient(MalApiClient.HttpClientName, client =>
         {
             client.Timeout = TimeSpan.FromSeconds(30);
             client.DefaultRequestHeaders.UserAgent.ParseAdd("Jellyfin.Plugin.MyAnimeList/1.0");
         });
 
+        serviceCollection.AddHttpClient(JellyseerrClient.HttpClientName, client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(20);
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("Jellyfin.Plugin.MyAnimeList/1.0");
+        });
+
         serviceCollection.AddSingleton<UserAccountRepository>();
+        serviceCollection.AddSingleton<AnimeRequestRepository>();
         serviceCollection.AddSingleton<MalPkceHelper>();
         serviceCollection.AddSingleton<IMalApiClient, MalApiClient>();
         serviceCollection.AddSingleton<MalListService>();
+        serviceCollection.AddSingleton<LibraryMatcherService>();
+        serviceCollection.AddSingleton<IJellyseerrClient, JellyseerrClient>();
+        serviceCollection.AddSingleton<AnimeRequestService>();
     }
 }

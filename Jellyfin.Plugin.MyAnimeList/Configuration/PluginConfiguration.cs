@@ -31,4 +31,29 @@ public class PluginConfiguration : BasePluginConfiguration
     /// Gets or sets a value indicating whether NSFW entries should be requested from the MAL API.
     /// </summary>
     public bool IncludeNsfw { get; set; }
+
+    /// <summary>
+    /// Gets or sets the minimum fuzzy title similarity (0.5 - 1.0) required to consider an anime matched in the library.
+    /// </summary>
+    public double LibraryMatchConfidenceThreshold { get; set; } = 0.85;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether missing anime requests should also be forwarded to Jellyseerr/Overseerr.
+    /// </summary>
+    public bool EnableJellyseerr { get; set; }
+
+    /// <summary>
+    /// Gets or sets the base URL of the Jellyseerr / Overseerr / Seerr instance (e.g. http://jellyseerr:5055).
+    /// </summary>
+    public string JellyseerrUrl { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets the API key for Jellyseerr / Overseerr / Seerr.
+    /// </summary>
+    public string JellyseerrApiKey { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether built-in requests are automatically marked Approved.
+    /// </summary>
+    public bool AutoApproveBuiltInRequests { get; set; }
 }
