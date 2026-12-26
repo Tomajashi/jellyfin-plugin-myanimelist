@@ -75,6 +75,9 @@ public class MalAnimeNode
 
     [JsonPropertyName("nsfw")]
     public string? Nsfw { get; set; }
+
+    [JsonPropertyName("rating")]
+    public string? Rating { get; set; }
 }
 
 public class MalPicture

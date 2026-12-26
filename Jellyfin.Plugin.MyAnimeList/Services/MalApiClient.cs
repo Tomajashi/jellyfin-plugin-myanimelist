@@ -17,7 +17,7 @@ public class MalApiClient : IMalApiClient
     public const string OAuthTokenUrl = "https://myanimelist.net/v1/oauth2/token";
 
     private const string DefaultFields =
-        "list_status,alternative_titles,start_date,end_date,synopsis,mean,media_type,status,num_episodes,start_season,genres,nsfw";
+        "list_status,alternative_titles,start_date,end_date,synopsis,mean,media_type,status,num_episodes,start_season,genres,nsfw,rating";
 
     private const int MaxPages = 50;
     private const int MaxRateLimitRetries = 3;
@@ -271,7 +271,7 @@ public class MalApiClient : IMalApiClient
         }
 
         var clampedLimit = Math.Clamp(limit, 1, 20);
-        var fields = "id,title,main_picture,alternative_titles,start_date,start_season,media_type,num_episodes,mean,genres,nsfw";
+        var fields = "id,title,main_picture,alternative_titles,start_date,start_season,media_type,num_episodes,mean,genres,nsfw,rating";
         var url = $"{ApiBaseUrl}/anime?q={Uri.EscapeDataString(trimmed)}&limit={clampedLimit}&fields={Uri.EscapeDataString(fields)}";
         if (includeNsfw)
         {
