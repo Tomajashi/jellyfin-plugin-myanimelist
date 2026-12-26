@@ -252,6 +252,52 @@ public class MalApiClient : IMalApiClient
             ?? new MalListStatus { Score = score ?? 0, Status = status ?? string.Empty };
     }
 
+    public async Task<List<MalAnimeNode>> SearchAnimeAsync(
+        string query,
+        int limit = 6,
+        bool includeNsfw = true,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            return [];
+        }
+
+        // MAL API v2 limits search query length to 64 characters.
+        var trimmed = query.Trim();
+        if (trimmed.Length > 64)
+        {
+            trimmed = trimmed[..64].Trim();
+        }
+
+        var clampedLimit = Math.Clamp(limit, 1, 20);
+        var fields = "id,title,main_picture,alternative_titles,start_date,start_season,media_type,num_episodes,mean,genres,nsfw";
+        var url = $"{ApiBaseUrl}/anime?q={Uri.EscapeDataString(trimmed)}&limit={clampedLimit}&fields={Uri.EscapeDataString(fields)}";
+        if (includeNsfw)
+        {
+            url += "&nsfw=true";
+        }
+
+        using var response = await SendApiRequestAsync(
+            HttpMethod.Get,
+            url,
+            accessToken: null,
+            content: null,
+            cancellationToken).ConfigureAwait(false);
+
+        var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw BuildApiException($"search MyAnimeList for \"{trimmed}\"", response.StatusCode, body);
+        }
+
+        var parsed = JsonSerializer.Deserialize<MalAnimeListResponse>(body, JsonOptions);
+        return parsed?.Data
+            .Where(d => d.Node != null && d.Node.Id > 0)
+            .Select(d => d.Node)
+            .ToList() ?? [];
+    }
+
     public async Task<(bool Success, int StatusCode, string Message)> TestClientIdAsync(
         string? clientIdOverride = null,
         CancellationToken cancellationToken = default)

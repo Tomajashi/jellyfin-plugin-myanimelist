@@ -259,6 +259,9 @@ public class ScoreSyncTests
             return Task.FromResult(new MalListStatus { Score = score ?? 0 });
         }
 
+        public Task<List<MalAnimeNode>> SearchAnimeAsync(string query, int limit = 6, bool includeNsfw = true, CancellationToken cancellationToken = default)
+            => Task.FromResult(new List<MalAnimeNode>());
+
         public Task<(bool Success, int StatusCode, string Message)> TestClientIdAsync(string? clientIdOverride = null, CancellationToken cancellationToken = default)
             => Task.FromResult((true, 200, "OK"));
     }

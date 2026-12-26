@@ -36,6 +36,12 @@ public interface IMalApiClient
         int? numWatchedEpisodes = null,
         CancellationToken cancellationToken = default);
 
+    Task<List<MalAnimeNode>> SearchAnimeAsync(
+        string query,
+        int limit = 6,
+        bool includeNsfw = true,
+        CancellationToken cancellationToken = default);
+
     Task<(bool Success, int StatusCode, string Message)> TestClientIdAsync(
         string? clientIdOverride = null,
         CancellationToken cancellationToken = default);

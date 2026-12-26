@@ -21,6 +21,12 @@ public class LibraryItemCandidate
 
     public List<string> SeasonNames { get; set; } = [];
 
+    public List<string> Genres { get; set; } = [];
+
+    public bool IsPlayed { get; set; }
+
+    public double? NativeUserRating { get; set; }
+
     public Dictionary<string, string> ProviderIds { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
@@ -361,4 +367,124 @@ public class JellyseerrTestResultDto
 
     [JsonPropertyName("message")]
     public string Message { get; set; } = string.Empty;
+}
+
+public class JellyfinLibraryFolderDto
+{
+    [JsonPropertyName("id")]
+    public Guid Id { get; set; }
+
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = string.Empty;
+
+    [JsonPropertyName("collectionType")]
+    public string? CollectionType { get; set; }
+
+    [JsonPropertyName("looksLikeAnime")]
+    public bool LooksLikeAnime { get; set; }
+}
+
+public class LibraryNotOnMalItemDto
+{
+    [JsonPropertyName("itemId")]
+    public Guid ItemId { get; set; }
+
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = string.Empty;
+
+    [JsonPropertyName("originalTitle")]
+    public string? OriginalTitle { get; set; }
+
+    [JsonPropertyName("mediaType")]
+    public string MediaType { get; set; } = "Series";
+
+    [JsonPropertyName("productionYear")]
+    public int? ProductionYear { get; set; }
+
+    [JsonPropertyName("seasonCount")]
+    public int? SeasonCount { get; set; }
+
+    [JsonPropertyName("genres")]
+    public List<string> Genres { get; set; } = [];
+
+    [JsonPropertyName("isPlayed")]
+    public bool IsPlayed { get; set; }
+
+    [JsonPropertyName("jellyfinRating")]
+    public double? JellyfinRating { get; set; }
+
+    [JsonPropertyName("providerMalId")]
+    public int? ProviderMalId { get; set; }
+
+    [JsonPropertyName("imageUrl")]
+    public string ImageUrl => $"/Items/{ItemId:N}/Images/Primary?maxHeight=360&quality=85";
+}
+
+public class LibraryNotOnMalQueryResultDto
+{
+    [JsonPropertyName("malUsername")]
+    public string MalUsername { get; set; } = string.Empty;
+
+    [JsonPropertyName("oAuthConnected")]
+    public bool OAuthConnected { get; set; }
+
+    [JsonPropertyName("totalLibraryItems")]
+    public int TotalLibraryItems { get; set; }
+
+    [JsonPropertyName("matchedOnMalCount")]
+    public int MatchedOnMalCount { get; set; }
+
+    [JsonPropertyName("notOnMalCount")]
+    public int NotOnMalCount { get; set; }
+
+    [JsonPropertyName("filteredCount")]
+    public int FilteredCount { get; set; }
+
+    [JsonPropertyName("items")]
+    public List<LibraryNotOnMalItemDto> Items { get; set; } = [];
+}
+
+public class MalSearchItemDto
+{
+    [JsonPropertyName("malId")]
+    public int MalId { get; set; }
+
+    [JsonPropertyName("title")]
+    public string Title { get; set; } = string.Empty;
+
+    [JsonPropertyName("englishTitle")]
+    public string? EnglishTitle { get; set; }
+
+    [JsonPropertyName("pictureUrl")]
+    public string? PictureUrl { get; set; }
+
+    [JsonPropertyName("mediaType")]
+    public string? MediaType { get; set; }
+
+    [JsonPropertyName("numEpisodes")]
+    public int NumEpisodes { get; set; }
+
+    [JsonPropertyName("year")]
+    public int? Year { get; set; }
+
+    [JsonPropertyName("meanScore")]
+    public double? MeanScore { get; set; }
+
+    [JsonPropertyName("isNsfw")]
+    public bool IsNsfw { get; set; }
+
+    [JsonPropertyName("malUrl")]
+    public string MalUrl => $"https://myanimelist.net/anime/{MalId}";
+}
+
+public class AddToMalListRequestDto
+{
+    [JsonPropertyName("malId")]
+    public int MalId { get; set; }
+
+    [JsonPropertyName("status")]
+    public string Status { get; set; } = "plan_to_watch";
+
+    [JsonPropertyName("score")]
+    public int? Score { get; set; }
 }

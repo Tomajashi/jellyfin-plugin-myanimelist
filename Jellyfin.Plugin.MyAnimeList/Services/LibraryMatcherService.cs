@@ -33,10 +33,14 @@ public partial class LibraryMatcherService
 
     private readonly ILibraryManager _libraryManager;
     private readonly IUserManager _userManager;
+    private readonly IUserDataManager? _userDataManager;
     private readonly Func<PluginConfiguration> _configProvider;
 
-    public LibraryMatcherService(ILibraryManager libraryManager, IUserManager userManager)
-        : this(libraryManager, userManager, () => Plugin.Instance?.Configuration ?? new PluginConfiguration())
+    public LibraryMatcherService(
+        ILibraryManager libraryManager,
+        IUserManager userManager,
+        IUserDataManager userDataManager)
+        : this(libraryManager, userManager, userDataManager, () => Plugin.Instance?.Configuration ?? new PluginConfiguration())
     {
     }
 
@@ -44,32 +48,90 @@ public partial class LibraryMatcherService
         ILibraryManager libraryManager,
         IUserManager userManager,
         Func<PluginConfiguration> configProvider)
+        : this(libraryManager, userManager, null, configProvider)
+    {
+    }
+
+    public LibraryMatcherService(
+        ILibraryManager libraryManager,
+        IUserManager userManager,
+        IUserDataManager? userDataManager,
+        Func<PluginConfiguration> configProvider)
     {
         _libraryManager = libraryManager;
         _userManager = userManager;
+        _userDataManager = userDataManager;
         _configProvider = configProvider;
     }
 
     /// <summary>
-    /// Queries Jellyfin Series, Season, and Movie items accessible to the specified user.
+    /// Lists top-level Jellyfin library folders accessible to the specified user.
     /// </summary>
-    public List<LibraryItemCandidate> GetLibraryCandidates(Guid jellyfinUserId)
+    public List<JellyfinLibraryFolderDto> GetUserLibraries(Guid jellyfinUserId)
     {
         var user = jellyfinUserId != Guid.Empty ? _userManager.GetUserById(jellyfinUserId) : null;
-        var items = _libraryManager.GetItemList(new InternalItemsQuery(user)
+        var root = _libraryManager.GetUserRootFolder();
+        var children = user != null ? root.GetChildren(user, true) : root.Children;
+
+        var results = new List<JellyfinLibraryFolderDto>();
+        foreach (var child in children)
+        {
+            var collectionType = (child as CollectionFolder)?.CollectionType?.ToString();
+            // Skip music/books/playlists libraries that cannot hold anime series/movies.
+            if (string.Equals(collectionType, "music", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(collectionType, "books", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(collectionType, "playlists", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var name = child.Name ?? string.Empty;
+            results.Add(new JellyfinLibraryFolderDto
+            {
+                Id = child.Id,
+                Name = name,
+                CollectionType = collectionType,
+                LooksLikeAnime = name.Contains("anime", StringComparison.OrdinalIgnoreCase),
+            });
+        }
+
+        return results.OrderByDescending(l => l.LooksLikeAnime).ThenBy(l => l.Name, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    /// <summary>
+    /// Queries Jellyfin Series, Season, and Movie items accessible to the specified user, optionally scoped to a single library.
+    /// </summary>
+    public List<LibraryItemCandidate> GetLibraryCandidates(Guid jellyfinUserId, Guid? libraryId = null)
+    {
+        var user = jellyfinUserId != Guid.Empty ? _userManager.GetUserById(jellyfinUserId) : null;
+        var itemQuery = new InternalItemsQuery(user)
         {
             IncludeItemTypes = [BaseItemKind.Series, BaseItemKind.Movie],
             Recursive = true,
-        });
+        };
+
+        if (libraryId.HasValue && libraryId.Value != Guid.Empty)
+        {
+            itemQuery.AncestorIds = [libraryId.Value];
+        }
+
+        var items = _libraryManager.GetItemList(itemQuery);
 
         // Also pull Season children so multi-season anime (e.g. "Entertainment District Arc", Seasons 1-4)
         // can be matched by season name and report season counts cleanly.
         var seasonsBySeriesId = new Dictionary<Guid, (List<int> Numbers, List<string> Names)>();
-        var seasons = _libraryManager.GetItemList(new InternalItemsQuery(user)
+        var seasonQuery = new InternalItemsQuery(user)
         {
             IncludeItemTypes = [BaseItemKind.Season],
             Recursive = true,
-        });
+        };
+
+        if (libraryId.HasValue && libraryId.Value != Guid.Empty)
+        {
+            seasonQuery.AncestorIds = [libraryId.Value];
+        }
+
+        var seasons = _libraryManager.GetItemList(seasonQuery);
 
         foreach (var seasonItem in seasons)
         {
@@ -112,6 +174,10 @@ public partial class LibraryMatcherService
                 }
             }
 
+            var userData = user != null && _userDataManager != null
+                ? _userDataManager.GetUserData(user, item)
+                : null;
+
             var candidate = new LibraryItemCandidate
             {
                 ItemId = item.Id,
@@ -119,6 +185,9 @@ public partial class LibraryMatcherService
                 OriginalTitle = item.OriginalTitle,
                 MediaType = item.GetBaseItemKind() == BaseItemKind.Movie ? "Movie" : "Series",
                 ProductionYear = item.ProductionYear,
+                Genres = item.Genres?.Where(g => !string.IsNullOrWhiteSpace(g)).ToList() ?? [],
+                IsPlayed = userData?.Played ?? false,
+                NativeUserRating = userData?.Rating,
                 ProviderIds = providerIds,
             };
 
@@ -217,6 +286,41 @@ public partial class LibraryMatcherService
         }
 
         return results;
+    }
+
+    /// <summary>
+    /// Returns all Jellyfin library items that were NOT matched to any entry in the user's MAL list.
+    /// </summary>
+    public List<LibraryItemCandidate> FindLibraryItemsNotInMal(
+        IReadOnlyList<MalAnimeListEntry> malEntries,
+        IReadOnlyList<LibraryItemCandidate> libraryItems,
+        double? confidenceThresholdOverride = null)
+    {
+        var matches = MatchEntries(malEntries, libraryItems, confidenceThresholdOverride);
+        var matchedItemIds = matches.Values
+            .Where(m => m.IsInLibrary && m.JellyfinItemId.HasValue)
+            .Select(m => m.JellyfinItemId!.Value)
+            .ToHashSet();
+
+        return libraryItems
+            .Where(item => !matchedItemIds.Contains(item.ItemId))
+            .OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    public static int? ExtractProviderMalId(LibraryItemCandidate candidate)
+    {
+        foreach (var key in MalProviderKeys)
+        {
+            if (candidate.ProviderIds.TryGetValue(key, out var raw)
+                && int.TryParse(raw?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
+                && parsed > 0)
+            {
+                return parsed;
+            }
+        }
+
+        return null;
     }
 
     private static LibraryMatchResult MatchSingle(

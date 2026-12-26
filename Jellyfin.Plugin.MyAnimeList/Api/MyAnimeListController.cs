@@ -31,6 +31,7 @@ public partial class MyAnimeListController : ControllerBase
     private readonly AnimeRequestRepository _requestRepository;
     private readonly IJellyseerrClient _jellyseerrClient;
     private readonly ScoreSyncService _scoreSyncService;
+    private readonly IRatingsPluginBridge _ratingsBridge;
     private readonly IUserManager _userManager;
     private readonly ISessionManager _sessionManager;
     private readonly ILogger<MyAnimeListController> _logger;
@@ -43,6 +44,7 @@ public partial class MyAnimeListController : ControllerBase
         AnimeRequestRepository requestRepository,
         IJellyseerrClient jellyseerrClient,
         ScoreSyncService scoreSyncService,
+        IRatingsPluginBridge ratingsBridge,
         IUserManager userManager,
         ISessionManager sessionManager,
         ILogger<MyAnimeListController> logger)
@@ -54,6 +56,7 @@ public partial class MyAnimeListController : ControllerBase
         _requestRepository = requestRepository;
         _jellyseerrClient = jellyseerrClient;
         _scoreSyncService = scoreSyncService;
+        _ratingsBridge = ratingsBridge;
         _userManager = userManager;
         _sessionManager = sessionManager;
         _logger = logger;
@@ -345,6 +348,222 @@ public partial class MyAnimeListController : ControllerBase
         {
             _logger.LogWarning(ex, "Failed to query MAL list for user {UserId}", targetUserId);
             return StatusCode(StatusCodes.Status502BadGateway, new { error = ex.Message });
+        }
+    }
+
+    [HttpGet("Libraries")]
+    [Authorize]
+    public async Task<ActionResult<List<JellyfinLibraryFolderDto>>> GetUserLibraries([FromQuery] Guid? userId = null)
+    {
+        var targetUserId = await ResolveTargetUserIdAsync(userId).ConfigureAwait(false);
+        if (targetUserId == Guid.Empty)
+        {
+            return Unauthorized(new { error = "Could not determine Jellyfin user." });
+        }
+
+        return Ok(_libraryMatcher.GetUserLibraries(targetUserId));
+    }
+
+    [HttpGet("LibraryNotOnMal")]
+    [Authorize]
+    public async Task<ActionResult<LibraryNotOnMalQueryResultDto>> GetLibraryNotOnMal(
+        [FromQuery] Guid? libraryId = null,
+        [FromQuery] bool onlyAnimeGenre = false,
+        [FromQuery] string? mediaType = "all",
+        [FromQuery] string? watched = "all",
+        [FromQuery] string? search = null,
+        [FromQuery] string? sort = "title_asc",
+        [FromQuery] bool refresh = false,
+        [FromQuery] Guid? userId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var targetUserId = await ResolveTargetUserIdAsync(userId).ConfigureAwait(false);
+        if (targetUserId == Guid.Empty)
+        {
+            return Unauthorized(new { error = "Could not determine Jellyfin user." });
+        }
+
+        try
+        {
+            var accountStatus = _malListService.GetAccountStatus(targetUserId);
+            if (!accountStatus.IsLinked)
+            {
+                return NotFound(new { error = "No MyAnimeList account is linked for this user." });
+            }
+
+            // Include NSFW when fetching MAL list so NSFW titles in Jellyfin aren't falsely flagged as missing from MAL.
+            var malEntries = await _malListService.GetAnimeListForUserAsync(
+                targetUserId,
+                refresh,
+                cancellationToken,
+                includeNsfwOverride: true).ConfigureAwait(false);
+
+            var candidates = _libraryMatcher.GetLibraryCandidates(targetUserId, libraryId);
+            var unmatched = _libraryMatcher.FindLibraryItemsNotInMal(malEntries, candidates);
+
+            var projected = unmatched.Select(c =>
+            {
+                var probeMatch = new LibraryMatchResult
+                {
+                    IsInLibrary = true,
+                    JellyfinItemId = c.ItemId,
+                    TmdbId = c.ProviderIds.TryGetValue("Tmdb", out var t) ? t : null,
+                    ImdbId = c.ProviderIds.TryGetValue("Imdb", out var im) ? im : null,
+                    AniDbId = c.ProviderIds.TryGetValue("AniDb", out var ad) ? ad : null,
+                };
+                var ratingRecord = _ratingsBridge.GetUserRating(targetUserId, probeMatch);
+
+                return new LibraryNotOnMalItemDto
+                {
+                    ItemId = c.ItemId,
+                    Name = c.Name,
+                    OriginalTitle = c.OriginalTitle,
+                    MediaType = c.MediaType,
+                    ProductionYear = c.ProductionYear,
+                    SeasonCount = c.SeasonNumbers.Count > 0 ? c.SeasonNumbers.Count : null,
+                    Genres = c.Genres,
+                    IsPlayed = c.IsPlayed,
+                    JellyfinRating = ratingRecord?.Rating ?? c.NativeUserRating,
+                    ProviderMalId = LibraryMatcherService.ExtractProviderMalId(c),
+                };
+            }).ToList();
+
+            IEnumerable<LibraryNotOnMalItemDto> filtered = projected;
+
+            if (onlyAnimeGenre)
+            {
+                filtered = filtered.Where(i =>
+                    i.Genres.Any(g =>
+                        g.Equals("Anime", StringComparison.OrdinalIgnoreCase)
+                        || g.Equals("Animation", StringComparison.OrdinalIgnoreCase)));
+            }
+
+            if (!string.IsNullOrWhiteSpace(mediaType) && !string.Equals(mediaType.Trim(), "all", StringComparison.OrdinalIgnoreCase))
+            {
+                var mt = mediaType.Trim();
+                filtered = filtered.Where(i => string.Equals(i.MediaType, mt, StringComparison.OrdinalIgnoreCase));
+            }
+
+            filtered = (watched ?? "all").Trim().ToLowerInvariant() switch
+            {
+                "watched" => filtered.Where(i => i.IsPlayed),
+                "unwatched" => filtered.Where(i => !i.IsPlayed),
+                _ => filtered,
+            };
+
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                var term = search.Trim();
+                filtered = filtered.Where(i =>
+                    i.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || (i.OriginalTitle?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false));
+            }
+
+            filtered = (sort ?? "title_asc").Trim().ToLowerInvariant() switch
+            {
+                "title_desc" => filtered.OrderByDescending(i => i.Name, StringComparer.OrdinalIgnoreCase),
+                "year_desc" => filtered.OrderByDescending(i => i.ProductionYear ?? 0).ThenBy(i => i.Name, StringComparer.OrdinalIgnoreCase),
+                "rating_desc" => filtered.OrderByDescending(i => i.JellyfinRating ?? 0).ThenBy(i => i.Name, StringComparer.OrdinalIgnoreCase),
+                _ => filtered.OrderBy(i => i.Name, StringComparer.OrdinalIgnoreCase),
+            };
+
+            var finalItems = filtered.ToList();
+            return Ok(new LibraryNotOnMalQueryResultDto
+            {
+                MalUsername = accountStatus.MalUsername,
+                OAuthConnected = accountStatus.OAuthConnected,
+                TotalLibraryItems = candidates.Count,
+                MatchedOnMalCount = candidates.Count - unmatched.Count,
+                NotOnMalCount = unmatched.Count,
+                FilteredCount = finalItems.Count,
+                Items = finalItems,
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to compute library items not on MAL for user {UserId}", targetUserId);
+            return StatusCode(StatusCodes.Status502BadGateway, new { error = ex.Message });
+        }
+    }
+
+    [HttpGet("Search")]
+    [Authorize]
+    public async Task<ActionResult<List<MalSearchItemDto>>> SearchMalAnime(
+        [FromQuery] string q,
+        [FromQuery] int limit = 6,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(q))
+        {
+            return Ok(new List<MalSearchItemDto>());
+        }
+
+        try
+        {
+            var nodes = await _malApiClient.SearchAnimeAsync(q, limit, includeNsfw: true, cancellationToken)
+                .ConfigureAwait(false);
+
+            var results = nodes.Select(n => new MalSearchItemDto
+            {
+                MalId = n.Id,
+                Title = n.Title,
+                EnglishTitle = n.AlternativeTitles?.En,
+                PictureUrl = n.MainPicture?.Medium ?? n.MainPicture?.Large,
+                MediaType = n.MediaType,
+                NumEpisodes = n.NumEpisodes,
+                Year = LibraryMatcherService.ExtractMalYear(n),
+                MeanScore = n.Mean,
+                IsNsfw = MalListFilterHelper.IsNsfwAnime(n.Nsfw, n.Genres.Select(g => g.Name)),
+            }).ToList();
+
+            return Ok(results);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "MAL search failed for query {Query}", q);
+            return StatusCode(StatusCodes.Status502BadGateway, new { error = ex.Message });
+        }
+    }
+
+    [HttpPost("LibraryNotOnMal/Add")]
+    [Authorize]
+    public async Task<ActionResult> AddLibraryItemToMal(
+        [FromBody] AddToMalListRequestDto request,
+        [FromQuery] Guid? userId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var targetUserId = await ResolveTargetUserIdAsync(userId).ConfigureAwait(false);
+        if (targetUserId == Guid.Empty)
+        {
+            return Unauthorized(new { error = "Could not determine Jellyfin user." });
+        }
+
+        if (request.MalId <= 0)
+        {
+            return BadRequest(new { error = "A valid MAL ID is required." });
+        }
+
+        try
+        {
+            var updated = await _malListService.AddOrUpdateAnimeAsync(
+                targetUserId,
+                request.MalId,
+                request.Status,
+                request.Score,
+                cancellationToken).ConfigureAwait(false);
+
+            return Ok(new
+            {
+                added = true,
+                malId = request.MalId,
+                status = updated.Status,
+                score = updated.Score,
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to add MAL anime {MalId} for user {UserId}", request.MalId, targetUserId);
+            return BadRequest(new { error = ex.Message });
         }
     }
 

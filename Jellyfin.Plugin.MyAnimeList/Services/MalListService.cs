@@ -247,6 +247,34 @@ public class MalListService
         return updatedStatus;
     }
 
+    public async Task<MalListStatus> AddOrUpdateAnimeAsync(
+        Guid jellyfinUserId,
+        int malAnimeId,
+        string status,
+        int? score = null,
+        CancellationToken cancellationToken = default)
+    {
+        var account = _accountRepository.GetAccount(jellyfinUserId)
+            ?? throw new InvalidOperationException("No MyAnimeList account is linked for this Jellyfin user.");
+
+        var accessToken = await EnsureValidAccessTokenAsync(account, cancellationToken).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(accessToken))
+        {
+            throw new InvalidOperationException("OAuth 2.0 connection is required to add anime to your MyAnimeList.");
+        }
+
+        var normalizedStatus = string.IsNullOrWhiteSpace(status) ? "plan_to_watch" : status.Trim().ToLowerInvariant();
+        var updatedStatus = await _malApiClient.UpdateAnimeListStatusAsync(
+            malAnimeId,
+            accessToken,
+            score: score is >= 1 and <= 10 ? score : null,
+            status: normalizedStatus,
+            cancellationToken: cancellationToken).ConfigureAwait(false);
+
+        InvalidateCache(jellyfinUserId);
+        return updatedStatus;
+    }
+
     public void InvalidateCache(Guid jellyfinUserId)
     {
         _cache.Remove(GetCacheKey(jellyfinUserId, false));

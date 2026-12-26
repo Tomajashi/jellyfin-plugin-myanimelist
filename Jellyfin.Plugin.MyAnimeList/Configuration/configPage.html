@@ -56,6 +56,7 @@
 
             <div class="mal-tabs">
                 <button type="button" class="mal-tab-btn active" data-tab="browse">Browse MAL List</button>
+                <button type="button" class="mal-tab-btn" data-tab="notonmal">Library Not on MAL</button>
                 <button type="button" class="mal-tab-btn" data-tab="requests">Request Queue</button>
                 <button type="button" class="mal-tab-btn" data-tab="sync">Score Sync (Ratings)</button>
                 <button type="button" class="mal-tab-btn" data-tab="settings">Plugin Settings</button>
@@ -136,6 +137,47 @@
                 </div>
 
                 <div id="malAnimeGrid" class="mal-grid"></div>
+            </div>
+
+            <!-- TAB 1B: LIBRARY NOT ON MAL -->
+            <div id="mal-tab-notonmal" class="mal-panel">
+                <div class="mal-card-surface mal-filter-rows">
+                    <div class="mal-row" style="justify-content: space-between;">
+                        <div class="mal-row">
+                            <span class="mal-filter-label">Jellyfin Library:</span>
+                            <select id="malNotOnMalLibrary" class="mal-input" style="min-width: 200px;">
+                                <option value="">All Libraries</option>
+                            </select>
+                            <select id="malNotOnMalType" class="mal-input">
+                                <option value="all">Series &amp; Movies</option>
+                                <option value="Series">Series Only</option>
+                                <option value="Movie">Movies Only</option>
+                            </select>
+                            <select id="malNotOnMalWatched" class="mal-input">
+                                <option value="all">Watched &amp; Unwatched</option>
+                                <option value="watched">Watched Only</option>
+                                <option value="unwatched">Unwatched Only</option>
+                            </select>
+                            <select id="malNotOnMalSort" class="mal-input">
+                                <option value="title_asc">Title (A - Z)</option>
+                                <option value="year_desc">Release Year (Newest)</option>
+                                <option value="rating_desc">My Jellyfin Rating</option>
+                            </select>
+                        </div>
+                        <button id="malRefreshNotOnMalBtn" type="button" class="mal-btn secondary">Rescan</button>
+                    </div>
+                    <div class="mal-row">
+                        <label class="mal-toggle-label">
+                            <input id="malNotOnMalAnimeGenreOnly" type="checkbox" />
+                            <span>Anime / Animation genre only</span>
+                        </label>
+                        <input id="malNotOnMalSearch" class="mal-input" type="search" placeholder="Filter library titles..." style="flex:1; min-width: 200px;" />
+                    </div>
+                    <div id="malNotOnMalStats" class="mal-stats" style="margin: 4px 0 0;"></div>
+                    <div id="malNotOnMalMsg" class="mal-status-msg" style="margin-top:0;"></div>
+                </div>
+
+                <div id="malNotOnMalGrid" class="mal-grid"></div>
             </div>
 
             <!-- TAB 2: REQUESTS -->
@@ -349,6 +391,7 @@
             function switchTab(tabName) {
                 page.querySelectorAll('.mal-tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabName));
                 page.querySelectorAll('.mal-panel').forEach(p => p.classList.toggle('active', p.id === 'mal-tab-' + tabName));
+                if (tabName === 'notonmal') initAndLoadNotOnMal(false);
                 if (tabName === 'requests') loadRequests();
                 if (tabName === 'sync') loadSyncStatus();
             }
@@ -699,6 +742,168 @@
             page.querySelector('#malSearchInput').addEventListener('input', () => {
                 clearTimeout(searchTimer);
                 searchTimer = setTimeout(() => loadAnimeList(false), 250);
+            });
+
+            let notOnMalLibrariesLoaded = false;
+            async function initAndLoadNotOnMal(forceRefresh) {
+                if (!notOnMalLibrariesLoaded) {
+                    try {
+                        const libs = await apiFetch('MyAnimeList/Libraries');
+                        const select = page.querySelector('#malNotOnMalLibrary');
+                        select.innerHTML = '<option value="">All Libraries</option>' + (libs || []).map(l =>
+                            '<option value="' + escapeHtml(l.id) + '">' + escapeHtml(l.name) + '</option>'
+                        ).join('');
+                        const animeLib = (libs || []).find(l => l.looksLikeAnime);
+                        if (animeLib) {
+                            select.value = animeLib.id;
+                        }
+                        notOnMalLibrariesLoaded = true;
+                    } catch { /* ignore */ }
+                }
+                await loadLibraryNotOnMal(forceRefresh);
+            }
+
+            async function loadLibraryNotOnMal(forceRefresh) {
+                const grid = page.querySelector('#malNotOnMalGrid');
+                const stats = page.querySelector('#malNotOnMalStats');
+                const msg = page.querySelector('#malNotOnMalMsg');
+                msg.textContent = '';
+
+                const qs = new URLSearchParams({
+                    onlyAnimeGenre: String(page.querySelector('#malNotOnMalAnimeGenreOnly').checked),
+                    mediaType: page.querySelector('#malNotOnMalType').value,
+                    watched: page.querySelector('#malNotOnMalWatched').value,
+                    sort: page.querySelector('#malNotOnMalSort').value,
+                    refresh: String(!!forceRefresh)
+                });
+                const libId = page.querySelector('#malNotOnMalLibrary').value;
+                if (libId) qs.set('libraryId', libId);
+                const q = page.querySelector('#malNotOnMalSearch').value.trim();
+                if (q) qs.set('search', q);
+
+                grid.innerHTML = '<p style="color:#9ca3af;">Scanning Jellyfin library against your MyAnimeList...</p>';
+                try {
+                    const data = await apiFetch('MyAnimeList/LibraryNotOnMal?' + qs.toString());
+                    stats.innerHTML =
+                        '<span class="mal-pill">Library Items: <strong>' + data.totalLibraryItems + '</strong></span>' +
+                        '<span class="mal-pill ok">On MAL: <strong>' + data.matchedOnMalCount + '</strong></span>' +
+                        '<span class="mal-pill warn">Not on MAL: <strong>' + data.notOnMalCount + '</strong></span>' +
+                        '<span class="mal-pill">Showing: <strong>' + data.filteredCount + '</strong></span>';
+
+                    if (!data.items || data.items.length === 0) {
+                        grid.innerHTML = '<p style="color:#9ca3af;">Everything in this library view is already on your MyAnimeList!</p>';
+                        return;
+                    }
+
+                    grid.innerHTML = data.items.map(item => {
+                        const imgUrl = ApiClient.getUrl('Items/' + item.itemId + '/Images/Primary', { maxHeight: 360, quality: 85 });
+                        const metaLeft = escapeHtml(item.mediaType) + (item.seasonCount ? (' · ' + item.seasonCount + 'S') : '') + (item.productionYear ? (' · ' + item.productionYear) : '');
+                        const metaRight = item.jellyfinRating ? ('JF: ' + item.jellyfinRating + '/10') : (item.isPlayed ? 'Watched' : 'Unwatched');
+                        const defaultStatus = item.isPlayed ? 'completed' : 'plan_to_watch';
+                        const defaultScore = item.jellyfinRating ? Math.round(item.jellyfinRating) : '';
+
+                        return '<div class="mal-anime-card" data-card-item="' + escapeHtml(item.itemId) + '">' +
+                            '<img class="mal-poster" loading="lazy" src="' + escapeHtml(imgUrl) + '" onerror="this.style.visibility=\'hidden\'" alt="' + escapeHtml(item.name) + '" />' +
+                            '<div class="mal-card-body">' +
+                                '<div class="mal-title">' + escapeHtml(item.name) + '</div>' +
+                                (item.originalTitle && item.originalTitle !== item.name ? '<div class="mal-subtitle">' + escapeHtml(item.originalTitle) + '</div>' : '') +
+                                '<div class="mal-meta"><span>' + metaLeft + '</span><span>' + escapeHtml(metaRight) + '</span></div>' +
+                                '<div>' +
+                                    '<span class="mal-badge ' + (item.isPlayed ? 'in-lib' : 'missing') + '">' + (item.isPlayed ? 'Watched' : 'Unwatched') + '</span>' +
+                                    (item.providerMalId ? ' <span class="mal-badge requested">MAL #' + item.providerMalId + '</span>' : '') +
+                                '</div>' +
+                                '<div class="mal-actions" style="flex-wrap:wrap;">' +
+                                    '<button type="button" class="mal-btn mal-find-btn" data-name="' + escapeHtml(item.name) + '" data-orig="' + escapeHtml(item.originalTitle || '') + '" data-status="' + defaultStatus + '" data-score="' + defaultScore + '" data-malid="' + (item.providerMalId || '') + '">Find &amp; Add to MAL</button>' +
+                                    '<a class="mal-btn secondary" href="#!/details?id=' + encodeURIComponent(item.itemId) + '">Open</a>' +
+                                '</div>' +
+                                '<div class="mal-search-results" style="display:none; margin-top:8px; border-top:1px solid rgba(255,255,255,0.1); padding-top:8px;"></div>' +
+                            '</div>' +
+                        '</div>';
+                    }).join('');
+
+                    grid.querySelectorAll('.mal-find-btn').forEach(btn => {
+                        btn.addEventListener('click', async () => {
+                            const card = btn.closest('.mal-anime-card');
+                            const box = card.querySelector('.mal-search-results');
+                            box.style.display = 'block';
+                            box.innerHTML = '<small style="color:#9ca3af;">Searching MyAnimeList...</small>';
+                            try {
+                                const query = btn.dataset.name;
+                                const results = await apiFetch('MyAnimeList/Search?q=' + encodeURIComponent(query) + '&limit=5');
+                                if (!results || results.length === 0) {
+                                    box.innerHTML = '<small style="color:#fca5a5;">No MAL matches found for "' + escapeHtml(query) + '".</small>';
+                                    return;
+                                }
+                                const defSt = btn.dataset.status || 'plan_to_watch';
+                                const defScore = btn.dataset.score || '';
+                                box.innerHTML =
+                                    '<div style="display:flex; gap:6px; margin-bottom:8px; align-items:center;">' +
+                                        '<select class="mal-input mal-add-status" style="padding:4px 6px; font-size:0.8rem; flex:1;">' +
+                                            '<option value="completed"' + (defSt === 'completed' ? ' selected' : '') + '>Completed</option>' +
+                                            '<option value="watching"' + (defSt === 'watching' ? ' selected' : '') + '>Watching</option>' +
+                                            '<option value="plan_to_watch"' + (defSt === 'plan_to_watch' ? ' selected' : '') + '>Plan to Watch</option>' +
+                                            '<option value="on_hold">On Hold</option>' +
+                                            '<option value="dropped">Dropped</option>' +
+                                        '</select>' +
+                                    '</div>' +
+                                    results.map(r =>
+                                        '<div style="display:flex; gap:8px; align-items:center; justify-content:space-between; padding:5px 0; border-bottom:1px solid rgba(255,255,255,0.06);">' +
+                                            '<div style="min-width:0; flex:1;">' +
+                                                '<div style="font-size:0.8rem; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="' + escapeHtml(r.title) + '">' + escapeHtml(r.title) + '</div>' +
+                                                '<div style="font-size:0.72rem; color:#9ca3af;">' + escapeHtml((r.mediaType || '').toUpperCase()) + (r.year ? ' · ' + r.year : '') + (r.meanScore ? ' · ★' + r.meanScore : '') + '</div>' +
+                                            '</div>' +
+                                            (data.oAuthConnected
+                                                ? '<button type="button" class="mal-btn mal-add-btn" style="padding:4px 8px; font-size:0.75rem;" data-mal-id="' + r.malId + '" data-score="' + escapeHtml(defScore) + '">Add</button>'
+                                                : '<a class="mal-btn secondary" style="padding:4px 8px; font-size:0.75rem;" target="_blank" rel="noopener" href="' + escapeHtml(r.malUrl) + '">MAL</a>') +
+                                        '</div>'
+                                    ).join('');
+
+                                box.querySelectorAll('.mal-add-btn').forEach(addBtn => {
+                                    addBtn.addEventListener('click', async () => {
+                                        const chosenStatus = box.querySelector('.mal-add-status').value;
+                                        const scoreVal = addBtn.dataset.score ? parseInt(addBtn.dataset.score, 10) : null;
+                                        addBtn.disabled = true;
+                                        addBtn.textContent = '...';
+                                        try {
+                                            await apiFetch('MyAnimeList/LibraryNotOnMal/Add', {
+                                                method: 'POST',
+                                                body: JSON.stringify({
+                                                    malId: parseInt(addBtn.dataset.malId, 10),
+                                                    status: chosenStatus,
+                                                    score: scoreVal
+                                                })
+                                            });
+                                            addBtn.textContent = 'Added ✓';
+                                            btn.textContent = 'Added to MAL ✓';
+                                            btn.disabled = true;
+                                            btn.classList.add('secondary');
+                                        } catch (err) {
+                                            addBtn.disabled = false;
+                                            addBtn.textContent = 'Retry';
+                                            msg.textContent = 'Failed to add: ' + err.message;
+                                        }
+                                    });
+                                });
+                            } catch (err) {
+                                box.innerHTML = '<small style="color:#f87171;">' + escapeHtml(err.message) + '</small>';
+                            }
+                        });
+                    });
+                } catch (err) {
+                    grid.innerHTML = '<p style="color:#f87171;">' + escapeHtml(err.message) + '</p>';
+                }
+            }
+
+            page.querySelector('#malRefreshNotOnMalBtn').addEventListener('click', () => loadLibraryNotOnMal(true));
+            page.querySelector('#malNotOnMalLibrary').addEventListener('change', () => loadLibraryNotOnMal(false));
+            page.querySelector('#malNotOnMalType').addEventListener('change', () => loadLibraryNotOnMal(false));
+            page.querySelector('#malNotOnMalWatched').addEventListener('change', () => loadLibraryNotOnMal(false));
+            page.querySelector('#malNotOnMalSort').addEventListener('change', () => loadLibraryNotOnMal(false));
+            page.querySelector('#malNotOnMalAnimeGenreOnly').addEventListener('change', () => loadLibraryNotOnMal(false));
+            let notOnMalSearchTimer = null;
+            page.querySelector('#malNotOnMalSearch').addEventListener('input', () => {
+                clearTimeout(notOnMalSearchTimer);
+                notOnMalSearchTimer = setTimeout(() => loadLibraryNotOnMal(false), 250);
             });
 
             async function loadRequests() {
