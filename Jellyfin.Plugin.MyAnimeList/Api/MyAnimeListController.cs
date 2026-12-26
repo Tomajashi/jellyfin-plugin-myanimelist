@@ -223,10 +223,12 @@ public partial class MyAnimeListController : ControllerBase
     [HttpGet("List")]
     [Authorize]
     public async Task<ActionResult<MalListQueryResultDto>> GetMalList(
+        [FromQuery] string? libraryFilter = null,
         [FromQuery] bool hideInLibrary = false,
         [FromQuery] bool onlyInLibrary = false,
         [FromQuery] string? status = null,
         [FromQuery] string? mediaType = null,
+        [FromQuery] string? nsfw = "hide",
         [FromQuery] string? search = null,
         [FromQuery] string? sort = "updated_desc",
         [FromQuery] bool refresh = false,
@@ -247,8 +249,17 @@ public partial class MyAnimeListController : ControllerBase
                 return NotFound(new { error = "No MyAnimeList account is linked for this user." });
             }
 
-            var entries = await _malListService.GetAnimeListForUserAsync(targetUserId, refresh, cancellationToken)
-                .ConfigureAwait(false);
+            // Always request nsfw=true from MAL API when the user wants to view all or only NSFW entries
+            // so switching NSFW filter works immediately without requiring a separate settings toggle.
+            var needsNsfwFetch = !string.Equals(nsfw?.Trim(), "hide", StringComparison.OrdinalIgnoreCase)
+                || (Plugin.Instance?.Configuration.IncludeNsfw ?? false);
+
+            var entries = await _malListService.GetAnimeListForUserAsync(
+                targetUserId,
+                refresh,
+                cancellationToken,
+                includeNsfwOverride: needsNsfwFetch).ConfigureAwait(false);
+
             var candidates = _libraryMatcher.GetLibraryCandidates(targetUserId);
             var matchMap = _libraryMatcher.MatchEntries(entries, candidates);
 
@@ -260,6 +271,7 @@ public partial class MyAnimeListController : ControllerBase
 
             var combined = new List<MalLibraryItemDto>(entries.Count);
             var inLibraryCount = 0;
+            var nsfwCount = 0;
 
             foreach (var entry in entries)
             {
@@ -271,6 +283,13 @@ public partial class MyAnimeListController : ControllerBase
                 if (match.IsInLibrary)
                 {
                     inLibraryCount++;
+                }
+
+                var genres = node.Genres.Select(g => g.Name).ToList();
+                var isNsfw = MalListFilterHelper.IsNsfwAnime(node.Nsfw, genres);
+                if (isNsfw)
+                {
+                    nsfwCount++;
                 }
 
                 requestMap.TryGetValue(node.Id, out var existingRequest);
@@ -290,54 +309,25 @@ public partial class MyAnimeListController : ControllerBase
                     UserScore = entry.ListStatus?.Score ?? 0,
                     EpisodesWatched = entry.ListStatus?.NumEpisodesWatched ?? 0,
                     ListUpdatedAt = entry.ListStatus?.UpdatedAt,
-                    Genres = node.Genres.Select(g => g.Name).ToList(),
+                    Genres = genres,
+                    Nsfw = node.Nsfw,
+                    IsNsfw = isNsfw,
                     LibraryMatch = match,
                     Request = existingRequest != null ? AnimeRequestDto.FromEntity(existingRequest) : null,
                 });
             }
 
-            IEnumerable<MalLibraryItemDto> filtered = combined;
+            var finalList = MalListFilterHelper.ApplyFiltersAndSort(
+                combined,
+                libraryFilter: libraryFilter,
+                hideInLibrary: hideInLibrary,
+                onlyInLibrary: onlyInLibrary,
+                status: status,
+                mediaType: mediaType,
+                nsfwFilter: nsfw,
+                search: search,
+                sort: sort);
 
-            if (hideInLibrary)
-            {
-                filtered = filtered.Where(i => !i.LibraryMatch.IsInLibrary);
-            }
-            else if (onlyInLibrary)
-            {
-                filtered = filtered.Where(i => i.LibraryMatch.IsInLibrary);
-            }
-
-            if (!string.IsNullOrWhiteSpace(status) && !string.Equals(status, "all", StringComparison.OrdinalIgnoreCase))
-            {
-                filtered = filtered.Where(i => string.Equals(i.ListStatus, status.Trim(), StringComparison.OrdinalIgnoreCase));
-            }
-
-            if (!string.IsNullOrWhiteSpace(mediaType) && !string.Equals(mediaType, "all", StringComparison.OrdinalIgnoreCase))
-            {
-                filtered = filtered.Where(i => string.Equals(i.MediaType, mediaType.Trim(), StringComparison.OrdinalIgnoreCase));
-            }
-
-            if (!string.IsNullOrWhiteSpace(search))
-            {
-                var term = search.Trim();
-                filtered = filtered.Where(i =>
-                    i.Title.Contains(term, StringComparison.OrdinalIgnoreCase)
-                    || (i.EnglishTitle?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)
-                    || (i.JapaneseTitle?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false));
-            }
-
-            filtered = (sort ?? "updated_desc").ToLowerInvariant() switch
-            {
-                "title_asc" => filtered.OrderBy(i => i.Title, StringComparer.OrdinalIgnoreCase),
-                "title_desc" => filtered.OrderByDescending(i => i.Title, StringComparer.OrdinalIgnoreCase),
-                "score_desc" => filtered.OrderByDescending(i => i.UserScore).ThenByDescending(i => i.MalMeanScore ?? 0),
-                "score_asc" => filtered.OrderBy(i => i.UserScore).ThenBy(i => i.Title, StringComparer.OrdinalIgnoreCase),
-                "mean_desc" => filtered.OrderByDescending(i => i.MalMeanScore ?? 0),
-                "year_desc" => filtered.OrderByDescending(i => i.Year ?? 0),
-                _ => filtered.OrderByDescending(i => i.ListUpdatedAt ?? DateTime.MinValue),
-            };
-
-            var finalList = filtered.ToList();
             return Ok(new MalListQueryResultDto
             {
                 MalUsername = accountStatus.MalUsername,
@@ -345,6 +335,8 @@ public partial class MyAnimeListController : ControllerBase
                 InLibraryCount = inLibraryCount,
                 MissingCount = combined.Count - inLibraryCount,
                 FilteredCount = finalList.Count,
+                NsfwCount = nsfwCount,
+                StatusCounts = MalListFilterHelper.ComputeStatusCounts(combined),
                 LastSyncedUtc = _malListService.GetAccountStatus(targetUserId).LastSyncedUtc,
                 Items = finalList,
             });

@@ -35,17 +35,23 @@
             <span id="malbMsg" style="color:#93c5fd; font-size:0.9rem;"></span>
         </div>
         <div class="malb-bar">
-            <label class="malb-toggle">
-                <input id="malbHideInLibrary" type="checkbox" checked />
-                <span>Hide anime already in library</span>
-            </label>
+            <select id="malbLibraryFilter" class="malb-input">
+                <option value="all">Library: Show All</option>
+                <option value="hide_in_library" selected>Hide in Library</option>
+                <option value="hide_not_in_library">Hide Not in Library</option>
+            </select>
             <select id="malbStatus" class="malb-input">
-                <option value="all">All Statuses</option>
+                <option value="all">All MAL Statuses</option>
                 <option value="watching">Watching</option>
                 <option value="plan_to_watch">Plan to Watch</option>
                 <option value="completed">Completed</option>
                 <option value="on_hold">On Hold</option>
                 <option value="dropped">Dropped</option>
+            </select>
+            <select id="malbNsfw" class="malb-input">
+                <option value="hide" selected>Hide NSFW</option>
+                <option value="all">Show All (incl. NSFW)</option>
+                <option value="only">Only NSFW</option>
             </select>
             <input id="malbSearch" class="malb-input" type="search" placeholder="Filter titles..." style="flex:1; min-width:180px;" />
             <span id="malbStats" class="malb-pill"></span>
@@ -74,8 +80,9 @@
             }
             async function loadList(refresh) {
                 const qs = new URLSearchParams({
-                    hideInLibrary: String(page.querySelector('#malbHideInLibrary').checked),
+                    libraryFilter: page.querySelector('#malbLibraryFilter').value,
                     status: page.querySelector('#malbStatus').value,
+                    nsfw: page.querySelector('#malbNsfw').value,
                     refresh: String(!!refresh)
                 });
                 const q = page.querySelector('#malbSearch').value.trim();
@@ -183,8 +190,9 @@
                 } catch (e) { page.querySelector('#malbMsg').textContent = e.message; }
             });
             page.querySelector('#malbRefreshBtn').addEventListener('click', () => loadList(true));
-            page.querySelector('#malbHideInLibrary').addEventListener('change', () => loadList(false));
+            page.querySelector('#malbLibraryFilter').addEventListener('change', () => loadList(false));
             page.querySelector('#malbStatus').addEventListener('change', () => loadList(false));
+            page.querySelector('#malbNsfw').addEventListener('change', () => loadList(false));
             page.querySelector('#malbSearch').addEventListener('input', () => loadList(false));
             page.addEventListener('pageshow', init);
         })();

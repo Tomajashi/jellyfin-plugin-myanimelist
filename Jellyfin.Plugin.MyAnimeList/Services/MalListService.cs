@@ -189,9 +189,12 @@ public class MalListService
     public async Task<List<MalAnimeListEntry>> GetAnimeListForUserAsync(
         Guid jellyfinUserId,
         bool forceRefresh = false,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool? includeNsfwOverride = null)
     {
-        var cacheKey = GetCacheKey(jellyfinUserId);
+        var config = _configProvider();
+        var includeNsfw = includeNsfwOverride ?? config.IncludeNsfw;
+        var cacheKey = GetCacheKey(jellyfinUserId, includeNsfw);
         if (!forceRefresh && _cache.TryGetValue<List<MalAnimeListEntry>>(cacheKey, out var cached) && cached != null)
         {
             return cached;
@@ -202,18 +205,17 @@ public class MalListService
 
         var accessToken = await EnsureValidAccessTokenAsync(account, cancellationToken).ConfigureAwait(false);
         var targetUser = !string.IsNullOrWhiteSpace(accessToken) ? "@me" : account.MalUsername;
-        var config = _configProvider();
 
         var entries = await _malApiClient.GetUserAnimeListAsync(
             targetUser,
             accessToken,
             statusFilter: null,
-            includeNsfw: config.IncludeNsfw,
+            includeNsfw: includeNsfw,
             cancellationToken: cancellationToken).ConfigureAwait(false);
 
         account.LastSyncedUtc = DateTime.UtcNow;
         _accountRepository.SaveAccount(account);
-        SetCachedList(jellyfinUserId, entries);
+        SetCachedList(jellyfinUserId, entries, includeNsfw);
 
         return entries;
     }
@@ -247,7 +249,8 @@ public class MalListService
 
     public void InvalidateCache(Guid jellyfinUserId)
     {
-        _cache.Remove(GetCacheKey(jellyfinUserId));
+        _cache.Remove(GetCacheKey(jellyfinUserId, false));
+        _cache.Remove(GetCacheKey(jellyfinUserId, true));
     }
 
     private async Task<string?> EnsureValidAccessTokenAsync(UserMalAccount account, CancellationToken cancellationToken)
@@ -284,11 +287,12 @@ public class MalListService
         return account.AccessToken;
     }
 
-    private void SetCachedList(Guid jellyfinUserId, List<MalAnimeListEntry> entries)
+    private void SetCachedList(Guid jellyfinUserId, List<MalAnimeListEntry> entries, bool includeNsfw = false)
     {
         var minutes = Math.Clamp(_configProvider().ListCacheMinutes, 1, 1440);
-        _cache.Set(GetCacheKey(jellyfinUserId), entries, TimeSpan.FromMinutes(minutes));
+        _cache.Set(GetCacheKey(jellyfinUserId, includeNsfw), entries, TimeSpan.FromMinutes(minutes));
     }
 
-    private static string GetCacheKey(Guid jellyfinUserId) => $"mal:animelist:{jellyfinUserId:N}";
+    private static string GetCacheKey(Guid jellyfinUserId, bool includeNsfw = false)
+        => $"mal:animelist:{jellyfinUserId:N}:{(includeNsfw ? "nsfw" : "sfw")}";
 }

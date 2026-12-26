@@ -103,6 +103,12 @@ public class MalLibraryItemDto
     [JsonPropertyName("genres")]
     public List<string> Genres { get; set; } = [];
 
+    [JsonPropertyName("nsfw")]
+    public string? Nsfw { get; set; }
+
+    [JsonPropertyName("isNsfw")]
+    public bool IsNsfw { get; set; }
+
     [JsonPropertyName("malUrl")]
     public string MalUrl => $"https://myanimelist.net/anime/{MalId}";
 
@@ -129,6 +135,12 @@ public class MalListQueryResultDto
 
     [JsonPropertyName("filteredCount")]
     public int FilteredCount { get; set; }
+
+    [JsonPropertyName("nsfwCount")]
+    public int NsfwCount { get; set; }
+
+    [JsonPropertyName("statusCounts")]
+    public Dictionary<string, int> StatusCounts { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     [JsonPropertyName("lastSyncedUtc")]
     public DateTime? LastSyncedUtc { get; set; }
