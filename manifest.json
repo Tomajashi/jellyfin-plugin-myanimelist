@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "1.0.4.0",
+        "changelog": "Release 1.0.4.0 for Jellyfin 12.4+",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/Tomajashi/jellyfin-plugin-myanimelist/releases/download/v1.0.4.0/Jellyfin.Plugin.MyAnimeList_1.0.4.0.zip",
+        "checksum": "ec066bc2282d9cc74deb37b14102f881",
+        "timestamp": "2026-12-26T17:38:36Z"
+      },
+      {
         "version": "1.0.3.0",
         "changelog": "Release 1.0.3.0 for Jellyfin 12.4+",
         "targetAbi": "12.4.0.0",
