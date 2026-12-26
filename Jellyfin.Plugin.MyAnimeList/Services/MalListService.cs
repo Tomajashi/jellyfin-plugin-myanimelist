@@ -52,6 +52,7 @@ public class MalListService
 
     public UserMalAccountStatusDto GetAccountStatus(Guid jellyfinUserId)
     {
+        var clientIdConfigured = !string.IsNullOrWhiteSpace(_configProvider().MalClientId);
         var account = _accountRepository.GetAccount(jellyfinUserId);
         if (account == null)
         {
@@ -59,6 +60,7 @@ public class MalListService
             {
                 JellyfinUserId = jellyfinUserId,
                 IsLinked = false,
+                ClientIdConfigured = clientIdConfigured,
             };
         }
 
@@ -69,6 +71,7 @@ public class MalListService
             IsLinked = !string.IsNullOrWhiteSpace(account.MalUsername) || account.HasOAuthToken,
             OAuthConnected = account.HasOAuthToken,
             AutoSyncScores = account.AutoSyncScores,
+            ClientIdConfigured = clientIdConfigured,
             LastSyncedUtc = account.LastSyncedUtc,
         };
     }

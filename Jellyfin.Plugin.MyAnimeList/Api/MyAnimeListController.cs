@@ -1,10 +1,13 @@
 using System.Net;
 using System.Net.Mime;
 using System.Security.Claims;
+using System.Text.RegularExpressions;
+using Jellyfin.Database.Implementations.Enums;
 using Jellyfin.Plugin.MyAnimeList.Data;
 using Jellyfin.Plugin.MyAnimeList.Models;
 using Jellyfin.Plugin.MyAnimeList.Services;
 using MediaBrowser.Controller.Library;
+using MediaBrowser.Controller.Session;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -19,42 +22,48 @@ namespace Jellyfin.Plugin.MyAnimeList.Api;
 [ApiController]
 [Route("MyAnimeList")]
 [Produces(MediaTypeNames.Application.Json)]
-public class MyAnimeListController : ControllerBase
+public partial class MyAnimeListController : ControllerBase
 {
     private readonly MalListService _malListService;
+    private readonly IMalApiClient _malApiClient;
     private readonly LibraryMatcherService _libraryMatcher;
     private readonly AnimeRequestService _requestService;
     private readonly AnimeRequestRepository _requestRepository;
     private readonly IJellyseerrClient _jellyseerrClient;
     private readonly ScoreSyncService _scoreSyncService;
     private readonly IUserManager _userManager;
+    private readonly ISessionManager _sessionManager;
     private readonly ILogger<MyAnimeListController> _logger;
 
     public MyAnimeListController(
         MalListService malListService,
+        IMalApiClient malApiClient,
         LibraryMatcherService libraryMatcher,
         AnimeRequestService requestService,
         AnimeRequestRepository requestRepository,
         IJellyseerrClient jellyseerrClient,
         ScoreSyncService scoreSyncService,
         IUserManager userManager,
+        ISessionManager sessionManager,
         ILogger<MyAnimeListController> logger)
     {
         _malListService = malListService;
+        _malApiClient = malApiClient;
         _libraryMatcher = libraryMatcher;
         _requestService = requestService;
         _requestRepository = requestRepository;
         _jellyseerrClient = jellyseerrClient;
         _scoreSyncService = scoreSyncService;
         _userManager = userManager;
+        _sessionManager = sessionManager;
         _logger = logger;
     }
 
     [HttpGet("Account")]
     [Authorize]
-    public ActionResult<UserMalAccountStatusDto> GetAccountStatus([FromQuery] Guid? userId = null)
+    public async Task<ActionResult<UserMalAccountStatusDto>> GetAccountStatus([FromQuery] Guid? userId = null)
     {
-        var targetUserId = ResolveTargetUserId(userId);
+        var targetUserId = await ResolveTargetUserIdAsync(userId).ConfigureAwait(false);
         if (targetUserId == Guid.Empty)
         {
             return Unauthorized(new { error = "Could not determine Jellyfin user." });
@@ -70,7 +79,7 @@ public class MyAnimeListController : ControllerBase
         [FromQuery] Guid? userId = null,
         CancellationToken cancellationToken = default)
     {
-        var targetUserId = ResolveTargetUserId(userId);
+        var targetUserId = await ResolveTargetUserIdAsync(userId).ConfigureAwait(false);
         if (targetUserId == Guid.Empty)
         {
             return Unauthorized(new { error = "Could not determine Jellyfin user." });
@@ -94,9 +103,9 @@ public class MyAnimeListController : ControllerBase
 
     [HttpPost("Auth/Start")]
     [Authorize]
-    public ActionResult<OAuthStartResult> StartOAuth([FromQuery] Guid? userId = null)
+    public async Task<ActionResult<OAuthStartResult>> StartOAuth([FromQuery] Guid? userId = null)
     {
-        var targetUserId = ResolveTargetUserId(userId);
+        var targetUserId = await ResolveTargetUserIdAsync(userId).ConfigureAwait(false);
         if (targetUserId == Guid.Empty)
         {
             return Unauthorized(new { error = "Could not determine Jellyfin user." });
@@ -153,9 +162,9 @@ public class MyAnimeListController : ControllerBase
 
     [HttpDelete("Account")]
     [Authorize]
-    public ActionResult UnlinkAccount([FromQuery] Guid? userId = null)
+    public async Task<ActionResult> UnlinkAccount([FromQuery] Guid? userId = null)
     {
-        var targetUserId = ResolveTargetUserId(userId);
+        var targetUserId = await ResolveTargetUserIdAsync(userId).ConfigureAwait(false);
         if (targetUserId == Guid.Empty)
         {
             return Unauthorized(new { error = "Could not determine Jellyfin user." });
@@ -178,7 +187,7 @@ public class MyAnimeListController : ControllerBase
         [FromQuery] Guid? userId = null,
         CancellationToken cancellationToken = default)
     {
-        var targetUserId = ResolveTargetUserId(userId);
+        var targetUserId = await ResolveTargetUserIdAsync(userId).ConfigureAwait(false);
         if (targetUserId == Guid.Empty)
         {
             return Unauthorized(new { error = "Could not determine Jellyfin user." });
@@ -303,15 +312,15 @@ public class MyAnimeListController : ControllerBase
 
     [HttpGet("Requests")]
     [Authorize]
-    public ActionResult<List<AnimeRequestDto>> GetRequests([FromQuery] bool all = false)
+    public async Task<ActionResult<List<AnimeRequestDto>>> GetRequests([FromQuery] bool all = false)
     {
-        var userId = GetCurrentUserId();
+        var userId = await GetCurrentUserIdAsync().ConfigureAwait(false);
         if (userId == Guid.Empty)
         {
             return Unauthorized(new { error = "Could not determine Jellyfin user." });
         }
 
-        var isAdmin = IsCallerAdmin();
+        var isAdmin = IsCallerAdmin(userId);
         return Ok(_requestService.GetRequests(userId, isAdmin && all));
     }
 
@@ -321,7 +330,7 @@ public class MyAnimeListController : ControllerBase
         [FromBody] CreateAnimeRequestDto dto,
         CancellationToken cancellationToken = default)
     {
-        var userId = GetCurrentUserId();
+        var userId = await GetCurrentUserIdAsync().ConfigureAwait(false);
         if (userId == Guid.Empty)
         {
             return Unauthorized(new { error = "Could not determine Jellyfin user." });
@@ -358,9 +367,9 @@ public class MyAnimeListController : ControllerBase
 
     [HttpDelete("Requests/{requestId:guid}")]
     [Authorize]
-    public ActionResult DeleteRequest([FromRoute] Guid requestId)
+    public async Task<ActionResult> DeleteRequest([FromRoute] Guid requestId)
     {
-        var userId = GetCurrentUserId();
+        var userId = await GetCurrentUserIdAsync().ConfigureAwait(false);
         if (userId == Guid.Empty)
         {
             return Unauthorized(new { error = "Could not determine Jellyfin user." });
@@ -368,7 +377,7 @@ public class MyAnimeListController : ControllerBase
 
         try
         {
-            var deleted = _requestService.DeleteRequest(requestId, userId, IsCallerAdmin());
+            var deleted = _requestService.DeleteRequest(requestId, userId, IsCallerAdmin(userId));
             if (!deleted)
             {
                 return NotFound(new { error = "Anime request not found." });
@@ -380,6 +389,19 @@ public class MyAnimeListController : ControllerBase
         {
             return Forbid(ex.Message);
         }
+    }
+
+    [HttpPost("TestClient")]
+    [Authorize(Policy = "RequiresElevation")]
+    public async Task<ActionResult> TestMalClientId(
+        [FromBody] TestMalClientRequestDto? request = null,
+        CancellationToken cancellationToken = default)
+    {
+        var (success, statusCode, message) = await _malApiClient
+            .TestClientIdAsync(request?.ClientId, cancellationToken)
+            .ConfigureAwait(false);
+
+        return Ok(new { success, statusCode, message });
     }
 
     [HttpPost("Jellyseerr/Test")]
@@ -404,7 +426,7 @@ public class MyAnimeListController : ControllerBase
         [FromQuery] Guid? userId = null,
         CancellationToken cancellationToken = default)
     {
-        var targetUserId = ResolveTargetUserId(userId);
+        var targetUserId = await ResolveTargetUserIdAsync(userId).ConfigureAwait(false);
         if (targetUserId == Guid.Empty)
         {
             return Unauthorized(new { error = "Could not determine Jellyfin user." });
@@ -427,10 +449,10 @@ public class MyAnimeListController : ControllerBase
         }
     }
 
-    protected Guid ResolveTargetUserId(Guid? requestedUserId)
+    protected async Task<Guid> ResolveTargetUserIdAsync(Guid? requestedUserId)
     {
-        var currentUserId = GetCurrentUserId();
-        if (requestedUserId.HasValue && requestedUserId.Value != Guid.Empty && IsCallerAdmin())
+        var currentUserId = await GetCurrentUserIdAsync().ConfigureAwait(false);
+        if (requestedUserId.HasValue && requestedUserId.Value != Guid.Empty && IsCallerAdmin(currentUserId))
         {
             return requestedUserId.Value;
         }
@@ -438,19 +460,72 @@ public class MyAnimeListController : ControllerBase
         return currentUserId;
     }
 
-    protected Guid GetCurrentUserId()
+    protected async Task<Guid> GetCurrentUserIdAsync()
     {
         var claimValue = User.FindFirst("Jellyfin-UserId")?.Value
             ?? User.FindFirst(ClaimTypes.NameIdentifier)?.Value
             ?? User.FindFirst("sub")?.Value;
 
-        return Guid.TryParse(claimValue, out var id) ? id : Guid.Empty;
+        if (Guid.TryParse(claimValue, out var id) && id != Guid.Empty)
+        {
+            return id;
+        }
+
+        // Fallback: resolve session from Authorization: MediaBrowser Token="..." or X-Emby-Token
+        var token = Request.Headers["X-Emby-Token"].FirstOrDefault();
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            var authHeader = Request.Headers.Authorization.FirstOrDefault()
+                ?? Request.Headers["X-Emby-Authorization"].FirstOrDefault();
+
+            if (!string.IsNullOrWhiteSpace(authHeader))
+            {
+                var match = MediaBrowserTokenRegex().Match(authHeader);
+                if (match.Success)
+                {
+                    token = match.Groups[1].Value;
+                }
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(token))
+        {
+            var session = await _sessionManager.GetSessionByAuthenticationToken(token, null, null).ConfigureAwait(false);
+            if (session != null && session.UserId != Guid.Empty)
+            {
+                return session.UserId;
+            }
+        }
+
+        return Guid.Empty;
     }
 
-    protected bool IsCallerAdmin()
+    protected bool IsCallerAdmin(Guid userId)
     {
-        return User.IsInRole("Administrator")
-            || string.Equals(User.FindFirst("Jellyfin-IsAdministrator")?.Value, "true", StringComparison.OrdinalIgnoreCase);
+        if (User.IsInRole("Administrator")
+            || string.Equals(User.FindFirst("Jellyfin-IsAdministrator")?.Value, "true", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (userId != Guid.Empty)
+        {
+            var user = _userManager.GetUserById(userId);
+            if (user != null && user.Permissions.Any(p => p.Kind == PermissionKind.IsAdministrator && p.Value))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    [GeneratedRegex(@"Token=""([^""]+)""", RegexOptions.IgnoreCase)]
+    private static partial Regex MediaBrowserTokenRegex();
+
+    public sealed class TestMalClientRequestDto
+    {
+        public string? ClientId { get; set; }
     }
 
     private static string BuildOAuthHtml(bool success, string messageHtml)

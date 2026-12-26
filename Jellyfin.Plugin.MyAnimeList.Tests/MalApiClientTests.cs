@@ -20,6 +20,7 @@ public class MalApiClientTests
 
         var (url, state) = helper.CreateAuthorizationSession(userId, "test-client-id", "https://jf.example/MyAnimeList/Auth/Callback");
 
+        Assert.StartsWith("https://myanimelist.net/v1/oauth2/authorize?", url);
         Assert.Contains("response_type=code", url);
         Assert.Contains("client_id=test-client-id", url);
         Assert.Contains("code_challenge_method=plain", url);
@@ -221,5 +222,8 @@ public class MalApiClientTests
 
         public Task<MalListStatus> UpdateAnimeListStatusAsync(int animeId, string accessToken, int? score = null, string? status = null, int? numWatchedEpisodes = null, CancellationToken cancellationToken = default)
             => Task.FromResult(new MalListStatus { Score = score ?? 0, Status = status ?? string.Empty });
+
+        public Task<(bool Success, int StatusCode, string Message)> TestClientIdAsync(string? clientIdOverride = null, CancellationToken cancellationToken = default)
+            => Task.FromResult((true, 200, "OK"));
     }
 }

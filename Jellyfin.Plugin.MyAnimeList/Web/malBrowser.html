@@ -22,9 +22,12 @@
     </style>
     <div class="malb-wrap">
         <h1 style="margin-top:0;">MyAnimeList</h1>
+        <div id="malbSetupBanner" class="malb-bar" style="display:none; border-color: rgba(245,158,11,0.5); background: rgba(245,158,11,0.12); color: #fde68a;">
+            <span><strong>Setup required:</strong> Your MyAnimeList API <strong>Client ID</strong> is not saved yet. Go to <strong>Dashboard &rarr; Plugins &rarr; MyAnimeList &rarr; Plugin Settings</strong>, paste your Client ID there, and click Save Settings. Then enter your <em>MyAnimeList username</em> below.</span>
+        </div>
         <div class="malb-bar">
             <span id="malbAccountPill" class="malb-pill">Loading...</span>
-            <input id="malbUserInput" class="malb-input" type="text" placeholder="MAL username" />
+            <input id="malbUserInput" class="malb-input" type="text" placeholder="Your MAL username (not Client ID)" style="min-width: 240px;" />
             <button id="malbLinkBtn" type="button" class="malb-btn">Link Username</button>
             <button id="malbOAuthBtn" type="button" class="malb-btn sec">Connect MAL OAuth 2.0</button>
             <button id="malbSyncBtn" type="button" class="malb-btn sec">Sync Scores</button>
@@ -57,7 +60,11 @@
                 return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
             }
             async function callApi(path, opts = {}) {
-                const headers = Object.assign({ 'X-Emby-Token': ApiClient.accessToken(), 'Accept': 'application/json' }, opts.headers || {});
+                const token = ApiClient.accessToken();
+                const headers = Object.assign({
+                    'Authorization': 'MediaBrowser Token="' + token + '"',
+                    'Accept': 'application/json'
+                }, opts.headers || {});
                 if (opts.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
                 const r = await fetch(ApiClient.getUrl(path), Object.assign({}, opts, { headers }));
                 const txt = await r.text();
@@ -121,18 +128,32 @@
                 }
             }
             async function init() {
-                const acc = await callApi('MyAnimeList/Account');
-                page.querySelector('#malbAccountPill').textContent = acc.isLinked ? ('MAL: ' + acc.malUsername) : 'Not Linked';
-                if (acc.isLinked) {
-                    page.querySelector('#malbUserInput').value = acc.malUsername || '';
-                    await loadList(false);
+                try {
+                    const acc = await callApi('MyAnimeList/Account');
+                    page.querySelector('#malbSetupBanner').style.display = acc.clientIdConfigured === false ? 'flex' : 'none';
+                    page.querySelector('#malbAccountPill').textContent = acc.isLinked ? ('MAL: ' + acc.malUsername) : 'Not Linked';
+                    if (acc.isLinked) {
+                        page.querySelector('#malbUserInput').value = acc.malUsername || '';
+                        await loadList(false);
+                    }
+                } catch (e) {
+                    page.querySelector('#malbAccountPill').textContent = 'Auth error';
+                    page.querySelector('#malbMsg').textContent = e.message;
                 }
             }
             page.querySelector('#malbLinkBtn').addEventListener('click', async () => {
+                const raw = page.querySelector('#malbUserInput').value.trim();
+                const msg = page.querySelector('#malbMsg');
+                if (/^[0-9a-f]{32}$/i.test(raw)) {
+                    msg.textContent = 'That looks like a 32-char MAL Client ID! Paste your Client ID in Dashboard -> Plugins -> MyAnimeList -> Plugin Settings, and enter your MyAnimeList username here.';
+                    return;
+                }
+                msg.textContent = 'Linking ' + raw + '...';
                 try {
-                    await callApi('MyAnimeList/Account/Link', { method: 'POST', body: JSON.stringify({ malUsername: page.querySelector('#malbUserInput').value.trim() }) });
+                    await callApi('MyAnimeList/Account/Link', { method: 'POST', body: JSON.stringify({ malUsername: raw }) });
+                    msg.textContent = 'Linked ' + raw + '!';
                     await init();
-                } catch (e) { page.querySelector('#malbMsg').textContent = e.message; }
+                } catch (e) { msg.textContent = e.message; }
             });
             page.querySelector('#malbOAuthBtn').addEventListener('click', async () => {
                 try {

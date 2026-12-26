@@ -9,7 +9,7 @@ namespace Jellyfin.Plugin.MyAnimeList.Services;
 /// </summary>
 public class MalPkceHelper
 {
-    private const string AuthorizeEndpoint = "https://myanimelist.net/v2/oauth2/authorize";
+    private const string AuthorizeEndpoint = "https://myanimelist.net/v1/oauth2/authorize";
     private const string UnreservedChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~";
     private static readonly TimeSpan SessionLifetime = TimeSpan.FromMinutes(15);
 

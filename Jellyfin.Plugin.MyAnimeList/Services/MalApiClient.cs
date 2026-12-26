@@ -14,7 +14,7 @@ public class MalApiClient : IMalApiClient
 {
     public const string HttpClientName = "MyAnimeList";
     public const string ApiBaseUrl = "https://api.myanimelist.net/v2";
-    public const string OAuthTokenUrl = "https://myanimelist.net/v2/oauth2/token";
+    public const string OAuthTokenUrl = "https://myanimelist.net/v1/oauth2/token";
 
     private const string DefaultFields =
         "list_status,alternative_titles,start_date,end_date,synopsis,mean,media_type,status,num_episodes,start_season,genres,nsfw";
@@ -250,6 +250,43 @@ public class MalApiClient : IMalApiClient
 
         return JsonSerializer.Deserialize<MalListStatus>(body, JsonOptions)
             ?? new MalListStatus { Score = score ?? 0, Status = status ?? string.Empty };
+    }
+
+    public async Task<(bool Success, int StatusCode, string Message)> TestClientIdAsync(
+        string? clientIdOverride = null,
+        CancellationToken cancellationToken = default)
+    {
+        var clientId = string.IsNullOrWhiteSpace(clientIdOverride)
+            ? _configProvider().MalClientId
+            : clientIdOverride;
+
+        if (string.IsNullOrWhiteSpace(clientId))
+        {
+            return (false, 400, "MyAnimeList Client ID is empty. Paste your Client ID from https://myanimelist.net/apiconfig and save settings.");
+        }
+
+        try
+        {
+            var client = _httpClientFactory.CreateClient(HttpClientName);
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"{ApiBaseUrl}/anime/1?fields=id,title");
+            request.Headers.Add("X-MAL-CLIENT-ID", clientId.Trim());
+            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+
+            using var response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+
+            if (response.IsSuccessStatusCode)
+            {
+                return (true, (int)response.StatusCode, "MyAnimeList Client ID is valid! Successfully queried MAL API v2.");
+            }
+
+            var snippet = body.Length > 250 ? body[..250] : body;
+            return (false, (int)response.StatusCode, $"MAL API returned HTTP {(int)response.StatusCode} ({response.StatusCode}). {snippet}".Trim());
+        }
+        catch (Exception ex)
+        {
+            return (false, 0, $"Could not reach api.myanimelist.net: {ex.Message}");
+        }
     }
 
     private async Task<MalOAuthTokenResponse> PostOAuthTokenAsync(

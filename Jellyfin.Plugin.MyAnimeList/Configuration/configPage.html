@@ -166,6 +166,10 @@
                             <input id="cfgMalClientId" type="text" is="emby-input" />
                             <div class="fieldDescription">Create a free API client at https://myanimelist.net/apiconfig</div>
                         </div>
+                        <div class="mal-row" style="margin-bottom: 14px;">
+                            <button id="cfgTestMalClientBtn" type="button" class="mal-btn secondary">Test MAL Client ID</button>
+                            <span id="cfgMalClientTestMsg" class="mal-status-msg" style="margin:0;"></span>
+                        </div>
                         <div class="inputContainer">
                             <label class="inputLabel inputLabelUnfocused" for="cfgMalClientSecret">MAL Client Secret (optional for PKCE web apps)</label>
                             <input id="cfgMalClientSecret" type="password" is="emby-input" />
@@ -284,8 +288,9 @@
 
             async function apiFetch(path, options = {}) {
                 const url = ApiClient.getUrl(path);
+                const token = ApiClient.accessToken();
                 const headers = Object.assign({
-                    'X-Emby-Token': ApiClient.accessToken(),
+                    'Authorization': 'MediaBrowser Token="' + token + '"',
                     'Accept': 'application/json'
                 }, options.headers || {});
                 if (options.body && !headers['Content-Type']) {
@@ -314,24 +319,26 @@
 
             async function loadConfig() {
                 const cfg = await ApiClient.getPluginConfiguration(PLUGIN_ID);
-                page.querySelector('#cfgMalClientId').value = cfg.MalClientId || '';
-                page.querySelector('#cfgMalClientSecret').value = cfg.MalClientSecret || '';
-                page.querySelector('#cfgMalRedirectUri').value = cfg.MalRedirectUri || '';
+                page.querySelector('#cfgMalClientId').value = cfg.MalClientId ?? cfg.malClientId ?? '';
+                page.querySelector('#cfgMalClientSecret').value = cfg.MalClientSecret ?? cfg.malClientSecret ?? '';
+                page.querySelector('#cfgMalRedirectUri').value = cfg.MalRedirectUri ?? cfg.malRedirectUri ?? '';
                 page.querySelector('#cfgDefaultRedirectHint').textContent = window.location.origin + '/MyAnimeList/Auth/Callback';
-                page.querySelector('#cfgListCacheMinutes').value = cfg.ListCacheMinutes || 30;
-                page.querySelector('#cfgConfidenceThreshold').value = cfg.LibraryMatchConfidenceThreshold || 0.85;
-                page.querySelector('#cfgIncludeNsfw').checked = !!cfg.IncludeNsfw;
-                page.querySelector('#cfgAutoApproveBuiltIn').checked = !!cfg.AutoApproveBuiltInRequests;
-                page.querySelector('#cfgEnableJellyseerr').checked = !!cfg.EnableJellyseerr;
-                page.querySelector('#cfgJellyseerrUrl').value = cfg.JellyseerrUrl || '';
-                page.querySelector('#cfgJellyseerrApiKey').value = cfg.JellyseerrApiKey || '';
-                page.querySelector('#cfgEnableScoreSync').checked = cfg.EnableScoreSync !== false;
-                page.querySelector('#cfgSyncWithRatingsPlugin').checked = cfg.SyncWithRatingsPlugin !== false;
-                page.querySelector('#cfgMirrorNativeRating').checked = cfg.MirrorToNativeJellyfinRating !== false;
-                page.querySelector('#cfgScoreSyncDirection').value = cfg.ScoreSyncDirection || 'Bidirectional';
-                page.querySelector('#cfgScoreConflictStrategy').value = cfg.ScoreConflictStrategy || 'PreferNewest';
-                page.querySelector('#malRunSyncDirection').value = cfg.ScoreSyncDirection || 'Bidirectional';
-                page.querySelector('#malRunSyncConflict').value = cfg.ScoreConflictStrategy || 'PreferNewest';
+                page.querySelector('#cfgListCacheMinutes').value = cfg.ListCacheMinutes ?? cfg.listCacheMinutes ?? 30;
+                page.querySelector('#cfgConfidenceThreshold').value = cfg.LibraryMatchConfidenceThreshold ?? cfg.libraryMatchConfidenceThreshold ?? 0.85;
+                page.querySelector('#cfgIncludeNsfw').checked = !!(cfg.IncludeNsfw ?? cfg.includeNsfw);
+                page.querySelector('#cfgAutoApproveBuiltIn').checked = !!(cfg.AutoApproveBuiltInRequests ?? cfg.autoApproveBuiltInRequests);
+                page.querySelector('#cfgEnableJellyseerr').checked = !!(cfg.EnableJellyseerr ?? cfg.enableJellyseerr);
+                page.querySelector('#cfgJellyseerrUrl').value = cfg.JellyseerrUrl ?? cfg.jellyseerrUrl ?? '';
+                page.querySelector('#cfgJellyseerrApiKey').value = cfg.JellyseerrApiKey ?? cfg.jellyseerrApiKey ?? '';
+                page.querySelector('#cfgEnableScoreSync').checked = (cfg.EnableScoreSync ?? cfg.enableScoreSync) !== false;
+                page.querySelector('#cfgSyncWithRatingsPlugin').checked = (cfg.SyncWithRatingsPlugin ?? cfg.syncWithRatingsPlugin) !== false;
+                page.querySelector('#cfgMirrorNativeRating').checked = (cfg.MirrorToNativeJellyfinRating ?? cfg.mirrorToNativeJellyfinRating) !== false;
+                const dir = cfg.ScoreSyncDirection ?? cfg.scoreSyncDirection ?? 'Bidirectional';
+                const conflict = cfg.ScoreConflictStrategy ?? cfg.scoreConflictStrategy ?? 'PreferNewest';
+                page.querySelector('#cfgScoreSyncDirection').value = dir;
+                page.querySelector('#cfgScoreConflictStrategy').value = conflict;
+                page.querySelector('#malRunSyncDirection').value = dir;
+                page.querySelector('#malRunSyncConflict').value = conflict;
             }
 
             page.querySelector('#MyAnimeListConfigForm').addEventListener('submit', async (e) => {
@@ -358,6 +365,21 @@
                     Dashboard.processPluginConfigurationUpdateResult();
                 } finally {
                     Dashboard.hideLoadingMsg();
+                }
+            });
+
+            page.querySelector('#cfgTestMalClientBtn').addEventListener('click', async () => {
+                const msg = page.querySelector('#cfgMalClientTestMsg');
+                const clientId = page.querySelector('#cfgMalClientId').value.trim();
+                msg.textContent = 'Testing MAL Client ID against api.myanimelist.net...';
+                try {
+                    const res = await apiFetch('MyAnimeList/TestClient', {
+                        method: 'POST',
+                        body: JSON.stringify({ clientId: clientId })
+                    });
+                    msg.textContent = res.message;
+                } catch (err) {
+                    msg.textContent = err.message;
                 }
             });
 
