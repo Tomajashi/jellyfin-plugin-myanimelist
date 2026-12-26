@@ -223,6 +223,9 @@ public class MalApiClientTests
         public Task<MalListStatus> UpdateAnimeListStatusAsync(int animeId, string accessToken, int? score = null, string? status = null, int? numWatchedEpisodes = null, CancellationToken cancellationToken = default)
             => Task.FromResult(new MalListStatus { Score = score ?? 0, Status = status ?? string.Empty });
 
+        public Task<List<MalAnimeNode>> SearchAnimeAsync(string query, int limit = 6, bool includeNsfw = true, CancellationToken cancellationToken = default)
+            => Task.FromResult(new List<MalAnimeNode>());
+
         public Task<(bool Success, int StatusCode, string Message)> TestClientIdAsync(string? clientIdOverride = null, CancellationToken cancellationToken = default)
             => Task.FromResult((true, 200, "OK"));
     }
