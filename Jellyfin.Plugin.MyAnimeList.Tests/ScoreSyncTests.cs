@@ -258,5 +258,8 @@ public class ScoreSyncTests
 
             return Task.FromResult(new MalListStatus { Score = score ?? 0 });
         }
+
+        public Task<(bool Success, int StatusCode, string Message)> TestClientIdAsync(string? clientIdOverride = null, CancellationToken cancellationToken = default)
+            => Task.FromResult((true, 200, "OK"));
     }
 }

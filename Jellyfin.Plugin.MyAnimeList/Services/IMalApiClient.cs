@@ -35,4 +35,8 @@ public interface IMalApiClient
         string? status = null,
         int? numWatchedEpisodes = null,
         CancellationToken cancellationToken = default);
+
+    Task<(bool Success, int StatusCode, string Message)> TestClientIdAsync(
+        string? clientIdOverride = null,
+        CancellationToken cancellationToken = default);
 }

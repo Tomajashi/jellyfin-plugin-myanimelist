@@ -209,6 +209,8 @@ public class UserMalAccountStatusDto
 
     public bool AutoSyncScores { get; set; }
 
+    public bool ClientIdConfigured { get; set; }
+
     public DateTime? LastSyncedUtc { get; set; }
 }
 
