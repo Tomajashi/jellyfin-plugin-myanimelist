@@ -1,0 +1,26 @@
+## .NET / Visual Studio
+bin/
+obj/
+out/
+TestResults/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+.vs/
+.vscode/
+.idea/
+*.nupkg
+*.snupkg
+*.zip
+publish/
+artifacts/
+
+## OS files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+## Local secrets / env
+.env
+*.local.json

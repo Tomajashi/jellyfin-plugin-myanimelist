@@ -1,0 +1,24 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Jellyfin.Plugin.MyAnimeList", "Jellyfin.Plugin.MyAnimeList\Jellyfin.Plugin.MyAnimeList.csproj", "{B4B72D63-9C4D-4F18-9F8A-5C2E3C98C801}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Jellyfin.Plugin.MyAnimeList.Tests", "Jellyfin.Plugin.MyAnimeList.Tests\Jellyfin.Plugin.MyAnimeList.Tests.csproj", "{D7E14A82-6F1B-42F9-8B2C-1A6D7E8F9002}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{B4B72D63-9C4D-4F18-9F8A-5C2E3C98C801}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B4B72D63-9C4D-4F18-9F8A-5C2E3C98C801}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B4B72D63-9C4D-4F18-9F8A-5C2E3C98C801}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B4B72D63-9C4D-4F18-9F8A-5C2E3C98C801}.Release|Any CPU.Build.0 = Release|Any CPU
+		{D7E14A82-6F1B-42F9-8B2C-1A6D7E8F9002}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D7E14A82-6F1B-42F9-8B2C-1A6D7E8F9002}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D7E14A82-6F1B-42F9-8B2C-1A6D7E8F9002}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D7E14A82-6F1B-42F9-8B2C-1A6D7E8F9002}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal

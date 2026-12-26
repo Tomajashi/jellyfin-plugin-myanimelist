@@ -1,0 +1,19 @@
+---
+name: "MyAnimeList"
+guid: "c8e4f9a2-7b31-4d6e-9a5c-1f8e2d3b4c5a"
+version: "1.0.0.0"
+targetAbi: "12.4.0.0"
+framework: "net10.0"
+overview: "Sync and browse your MyAnimeList anime list inside Jellyfin, filter out anime already in your library, request missing titles, and sync scores with jellyfin-plugin-ratings."
+description: >
+  Connects to the official MyAnimeList API v2 to pull each Jellyfin user's anime list,
+  matches entries against your Jellyfin library, lets you hide anime you already own and
+  request missing ones (via a built-in request queue and/or Jellyseerr/Overseerr), and
+  supports configurable two-way score synchronization with K3ntas/jellyfin-plugin-ratings
+  and Jellyfin's native user ratings.
+owner: "Tomajashi"
+category: "General"
+artifacts:
+  - "Jellyfin.Plugin.MyAnimeList.dll"
+changelog: >
+  Initial release targeting Jellyfin 12.4 (.NET 10).
