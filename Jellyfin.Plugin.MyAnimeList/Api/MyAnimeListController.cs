@@ -160,6 +160,52 @@ public partial class MyAnimeListController : ControllerBase
         }
     }
 
+    [HttpPost("Auth/Complete")]
+    [Authorize]
+    public async Task<ActionResult<UserMalAccountStatusDto>> CompleteOAuthManual(
+        [FromBody] CompleteOAuthRequestDto request,
+        CancellationToken cancellationToken = default)
+    {
+        var code = request.Code?.Trim();
+        var state = request.State?.Trim();
+
+        if (!string.IsNullOrWhiteSpace(request.CallbackUrl))
+        {
+            if (!Uri.TryCreate(request.CallbackUrl.Trim(), UriKind.Absolute, out var uri))
+            {
+                return BadRequest(new { error = "Invalid callback URL. Copy the full URL from the popup address bar." });
+            }
+
+            var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query);
+            if (query.TryGetValue("code", out var parsedCode))
+            {
+                code = parsedCode.ToString();
+            }
+
+            if (query.TryGetValue("state", out var parsedState))
+            {
+                state = parsedState.ToString();
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(state))
+        {
+            return BadRequest(new { error = "Could not find both 'code' and 'state' in the callback URL." });
+        }
+
+        try
+        {
+            var status = await _malListService.CompleteOAuthFlowAsync(code, state, cancellationToken)
+                .ConfigureAwait(false);
+            return Ok(status);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed manual MAL OAuth completion");
+            return BadRequest(new { error = ex.Message });
+        }
+    }
+
     [HttpDelete("Account")]
     [Authorize]
     public async Task<ActionResult> UnlinkAccount([FromQuery] Guid? userId = null)
@@ -526,6 +572,15 @@ public partial class MyAnimeListController : ControllerBase
     public sealed class TestMalClientRequestDto
     {
         public string? ClientId { get; set; }
+    }
+
+    public sealed class CompleteOAuthRequestDto
+    {
+        public string? CallbackUrl { get; set; }
+
+        public string? Code { get; set; }
+
+        public string? State { get; set; }
     }
 
     private static string BuildOAuthHtml(bool success, string messageHtml)
