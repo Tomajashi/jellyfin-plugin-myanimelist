@@ -55,11 +55,17 @@
 
             <!-- TAB 1: BROWSE -->
             <div id="mal-tab-browse" class="mal-panel active">
+                <div id="malClientIdBanner" class="mal-card-surface" style="display:none; border-color: rgba(245,158,11,0.5); background: rgba(245,158,11,0.12); color: #fde68a;">
+                    <div class="mal-row" style="justify-content: space-between;">
+                        <span><strong>Setup required:</strong> Save your MyAnimeList API <strong>Client ID</strong> (and Client Secret for OAuth) in Plugin Settings first.</span>
+                        <button id="malGoToSettingsBtn" type="button" class="mal-btn">Open Plugin Settings</button>
+                    </div>
+                </div>
                 <div class="mal-card-surface">
                     <div class="mal-row" style="justify-content: space-between;">
                         <div class="mal-row">
                             <span id="malAccountBadge" class="mal-pill">Checking MAL account...</span>
-                            <input id="malUsernameInput" class="mal-input" type="text" placeholder="MAL username (public list)" style="width: 220px;" />
+                            <input id="malUsernameInput" class="mal-input" type="text" placeholder="Your MAL username (e.g. Kriol1234)" style="width: 240px;" />
                             <button id="malLinkUsernameBtn" type="button" class="mal-btn">Link Username</button>
                             <button id="malStartOAuthBtn" type="button" class="mal-btn secondary">Connect via MAL OAuth 2.0</button>
                             <button id="malUnlinkBtn" type="button" class="mal-btn danger" style="display:none;">Unlink</button>
@@ -67,6 +73,10 @@
                         <button id="malRefreshListBtn" type="button" class="mal-btn secondary">Refresh from MAL</button>
                     </div>
                     <div id="malAccountMsg" class="mal-status-msg"></div>
+                    <div id="malManualOAuthBox" class="mal-row" style="display:none; margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.1);">
+                        <input id="malCallbackUrlInput" class="mal-input" type="text" placeholder="If using LAN HTTP, paste the redirected https://.../Auth/Callback?code=... URL here" style="flex: 1; min-width: 280px;" />
+                        <button id="malCompleteOAuthBtn" type="button" class="mal-btn">Complete OAuth</button>
+                    </div>
                 </div>
 
                 <div class="mal-card-surface">
@@ -317,6 +327,8 @@
                 btn.addEventListener('click', () => switchTab(btn.dataset.tab));
             });
 
+            page.querySelector('#malGoToSettingsBtn').addEventListener('click', () => switchTab('settings'));
+
             async function loadConfig() {
                 const cfg = await ApiClient.getPluginConfiguration(PLUGIN_ID);
                 page.querySelector('#cfgMalClientId').value = cfg.MalClientId ?? cfg.malClientId ?? '';
@@ -397,13 +409,16 @@
             async function loadAccount() {
                 const badge = page.querySelector('#malAccountBadge');
                 const unlinkBtn = page.querySelector('#malUnlinkBtn');
+                const banner = page.querySelector('#malClientIdBanner');
                 try {
                     const acc = await apiFetch('MyAnimeList/Account');
+                    banner.style.display = acc.clientIdConfigured === false ? 'block' : 'none';
                     if (acc.isLinked) {
                         badge.className = 'mal-pill ok';
                         badge.textContent = 'Linked: ' + acc.malUsername + (acc.oAuthConnected ? ' (OAuth 2.0)' : ' (Public)');
                         page.querySelector('#malUsernameInput').value = acc.malUsername || '';
                         unlinkBtn.style.display = 'inline-flex';
+                        page.querySelector('#malManualOAuthBox').style.display = 'none';
                         await loadAnimeList(false);
                     } else {
                         badge.className = 'mal-pill warn';
@@ -519,6 +534,10 @@
                 const username = page.querySelector('#malUsernameInput').value.trim();
                 const msg = page.querySelector('#malAccountMsg');
                 if (!username) { msg.textContent = 'Enter a MyAnimeList username first.'; return; }
+                if (/^[0-9a-f]{32}$/i.test(username)) {
+                    msg.textContent = 'That looks like a 32-char MAL Client ID! Save your Client ID under the Plugin Settings tab, and enter your MyAnimeList username here (or click Connect via MAL OAuth 2.0).';
+                    return;
+                }
                 msg.textContent = 'Linking ' + username + '...';
                 try {
                     await apiFetch('MyAnimeList/Account/Link', {
@@ -546,10 +565,30 @@
                     if (popup && !popup.closed) {
                         popup.location.href = authUrl;
                     }
-                    msg.innerHTML = 'Complete login in the MyAnimeList popup, then click <strong>Refresh from MAL</strong>. If the popup was blocked, <a target="_blank" rel="noopener" style="color:#38bdf8;" href="' + escapeHtml(authUrl) + '">click here to open MAL login</a>.';
+                    page.querySelector('#malManualOAuthBox').style.display = 'flex';
+                    msg.innerHTML = 'Complete login in the MyAnimeList popup, then click <strong>Refresh from MAL</strong>. On LAN HTTP servers (SSL error in popup), paste the popup URL below and click <strong>Complete OAuth</strong>. <a target="_blank" rel="noopener" style="color:#38bdf8;" href="' + escapeHtml(authUrl) + '">Re-open MAL login</a>.';
                 } catch (err) {
                     if (popup && !popup.closed) popup.close();
                     msg.textContent = err.message;
+                }
+            });
+
+            page.querySelector('#malCompleteOAuthBtn').addEventListener('click', async () => {
+                const msg = page.querySelector('#malAccountMsg');
+                const callbackUrl = page.querySelector('#malCallbackUrlInput').value.trim();
+                if (!callbackUrl) { msg.textContent = 'Paste the redirected callback URL from the popup first.'; return; }
+                msg.textContent = 'Completing MyAnimeList OAuth 2.0 login...';
+                try {
+                    const status = await apiFetch('MyAnimeList/Auth/Complete', {
+                        method: 'POST',
+                        body: JSON.stringify({ callbackUrl: callbackUrl })
+                    });
+                    page.querySelector('#malCallbackUrlInput').value = '';
+                    page.querySelector('#malManualOAuthBox').style.display = 'none';
+                    msg.textContent = 'Connected MyAnimeList account ' + status.malUsername + ' via OAuth 2.0!';
+                    await loadAccount();
+                } catch (err) {
+                    msg.textContent = 'OAuth completion failed: ' + err.message;
                 }
             });
 

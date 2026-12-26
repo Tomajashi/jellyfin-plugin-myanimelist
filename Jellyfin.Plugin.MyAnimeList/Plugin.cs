@@ -35,15 +35,17 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
             new PluginPageInfo
             {
                 Name = Name,
+                DisplayName = "MyAnimeList",
+                EnableInMainMenu = true,
+                MenuSection = "server",
+                MenuIcon = "list",
                 EmbeddedResourcePath = $"{GetType().Namespace}.Configuration.configPage.html",
             },
             new PluginPageInfo
             {
                 Name = "MyAnimeListBrowser",
-                DisplayName = "MyAnimeList",
-                EnableInMainMenu = true,
-                MenuSection = "server",
-                MenuIcon = "list",
+                DisplayName = "MyAnimeList Browser",
+                EnableInMainMenu = false,
                 EmbeddedResourcePath = $"{GetType().Namespace}.Web.malBrowser.html",
             }
         ];
