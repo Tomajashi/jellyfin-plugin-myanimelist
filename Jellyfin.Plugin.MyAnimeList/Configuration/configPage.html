@@ -562,13 +562,15 @@
 
                     grid.innerHTML = data.items.map(item => {
                         const inLib = item.libraryMatch && item.libraryMatch.isInLibrary;
+                        const isManual = inLib && !!item.libraryMatch.isManualMatch;
                         const req = item.request;
                         const seasonLabel = inLib && item.libraryMatch.matchedSeasonNumber ? (' · S' + item.libraryMatch.matchedSeasonNumber) : '';
+                        const manualLabel = isManual ? ' (Manual)' : '';
                         const matchTip = inLib
                             ? (item.libraryMatch.matchDetail || ('Matched via ' + item.libraryMatch.matchMethod)) + ' (' + Math.round(item.libraryMatch.confidence * 100) + '%)'
                             : '';
                         let badgeHtml = inLib
-                            ? '<span class="mal-badge in-lib" title="' + escapeHtml(matchTip) + '">In Library' + escapeHtml(seasonLabel) + '</span>'
+                            ? '<span class="mal-badge in-lib" title="' + escapeHtml(matchTip) + '">In Library' + escapeHtml(seasonLabel + manualLabel) + '</span>'
                             : '<span class="mal-badge missing">Not in Library</span>';
 
                         if (!inLib && req) {
@@ -581,11 +583,19 @@
 
                         let actionHtml = '';
                         if (inLib) {
-                            actionHtml = '<a class="mal-btn secondary" href="#!/details?id=' + encodeURIComponent(item.libraryMatch.jellyfinItemId) + '">Open in Jellyfin</a>';
+                            actionHtml =
+                                '<a class="mal-btn secondary" href="#!/details?id=' + encodeURIComponent(item.libraryMatch.jellyfinItemId) + '">Open</a>' +
+                                (isManual
+                                    ? '<button type="button" class="mal-btn danger mal-unlink-match-btn" data-mal-id="' + item.malId + '" title="Remove manual library link">Unlink</button>'
+                                    : '<button type="button" class="mal-btn secondary mal-link-lib-btn" data-mal-id="' + item.malId + '" data-title="' + escapeHtml(item.englishTitle || item.title) + '" title="Manually point to a different Jellyfin item">Relink</button>');
                         } else if (req && req.status !== 'Declined') {
-                            actionHtml = '<button type="button" class="mal-btn secondary" disabled>' + escapeHtml(req.status) + '</button>';
+                            actionHtml =
+                                '<button type="button" class="mal-btn secondary" disabled>' + escapeHtml(req.status) + '</button>' +
+                                '<button type="button" class="mal-btn secondary mal-link-lib-btn" data-mal-id="' + item.malId + '" data-title="' + escapeHtml(item.englishTitle || item.title) + '" title="Manually point to an item already in your Jellyfin library">Link to Library</button>';
                         } else {
-                            actionHtml = '<button type="button" class="mal-btn mal-req-btn" data-mal-id="' + item.malId + '" data-title="' + escapeHtml(item.title) + '" data-en="' + escapeHtml(item.englishTitle || '') + '" data-type="' + escapeHtml(item.mediaType || 'tv') + '" data-pic="' + escapeHtml(item.pictureUrl || '') + '" data-year="' + (item.year || '') + '">Request Anime</button>';
+                            actionHtml =
+                                '<button type="button" class="mal-btn mal-req-btn" data-mal-id="' + item.malId + '" data-title="' + escapeHtml(item.title) + '" data-en="' + escapeHtml(item.englishTitle || '') + '" data-type="' + escapeHtml(item.mediaType || 'tv') + '" data-pic="' + escapeHtml(item.pictureUrl || '') + '" data-year="' + (item.year || '') + '">Request</button>' +
+                                '<button type="button" class="mal-btn secondary mal-link-lib-btn" data-mal-id="' + item.malId + '" data-title="' + escapeHtml(item.englishTitle || item.title) + '" title="Manually point to an item already in your Jellyfin library">Link to Library</button>';
                         }
 
                         const scoreText = item.userScore > 0 ? ('My Score: ' + item.userScore + '/10') : 'Unrated';
@@ -598,13 +608,96 @@
                                 '<div class="mal-subtitle">' + escapeHtml(sub) + '</div>' +
                                 '<div class="mal-meta"><span>' + escapeHtml(item.listStatus.replace(/_/g, ' ')) + '</span><span>' + escapeHtml(scoreText) + '</span></div>' +
                                 '<div>' + badgeHtml + '</div>' +
-                                '<div class="mal-actions">' +
+                                '<div class="mal-actions" style="flex-wrap:wrap;">' +
                                     actionHtml +
                                     '<a class="mal-btn secondary" target="_blank" rel="noopener" href="' + escapeHtml(item.malUrl) + '">MAL</a>' +
                                 '</div>' +
+                                '<div class="mal-manual-picker" style="display:none; margin-top:8px; border-top:1px solid rgba(255,255,255,0.1); padding-top:8px;"></div>' +
                             '</div>' +
                         '</div>';
                     }).join('');
+
+                    grid.querySelectorAll('.mal-unlink-match-btn').forEach(btn => {
+                        btn.addEventListener('click', async () => {
+                            btn.disabled = true;
+                            try {
+                                await apiFetch('MyAnimeList/Matches/' + btn.dataset.malId, { method: 'DELETE' });
+                                await loadAnimeList(false);
+                            } catch (err) {
+                                btn.disabled = false;
+                                page.querySelector('#malAccountMsg').textContent = 'Unlink failed: ' + err.message;
+                            }
+                        });
+                    });
+
+                    grid.querySelectorAll('.mal-link-lib-btn').forEach(btn => {
+                        btn.addEventListener('click', () => {
+                            const card = btn.closest('.mal-anime-card');
+                            const picker = card.querySelector('.mal-manual-picker');
+                            if (picker.style.display === 'block') {
+                                picker.style.display = 'none';
+                                return;
+                            }
+                            const malId = parseInt(btn.dataset.malId, 10);
+                            const initialQuery = btn.dataset.title || '';
+                            picker.style.display = 'block';
+                            picker.innerHTML =
+                                '<div style="display:flex; gap:6px; margin-bottom:6px;">' +
+                                    '<input type="search" class="mal-input mal-lib-search-input" value="' + escapeHtml(initialQuery) + '" placeholder="Search Jellyfin library..." style="flex:1; padding:5px 8px; font-size:0.8rem;" />' +
+                                    '<button type="button" class="mal-btn secondary mal-lib-search-go" style="padding:5px 8px; font-size:0.78rem;">Find</button>' +
+                                '</div>' +
+                                '<div class="mal-lib-search-list" style="max-height:190px; overflow-y:auto;"></div>';
+
+                            const searchInput = picker.querySelector('.mal-lib-search-input');
+                            const resultsList = picker.querySelector('.mal-lib-search-list');
+
+                            async function runLibSearch() {
+                                resultsList.innerHTML = '<small style="color:#9ca3af;">Searching library...</small>';
+                                try {
+                                    const q = searchInput.value.trim();
+                                    const items = await apiFetch('MyAnimeList/Library/Search?limit=25' + (q ? ('&q=' + encodeURIComponent(q)) : ''));
+                                    if (!items || items.length === 0) {
+                                        resultsList.innerHTML = '<small style="color:#fca5a5;">No matching items. Clear the search box to browse all library items.</small>';
+                                        return;
+                                    }
+                                    resultsList.innerHTML = items.map(it =>
+                                        '<div style="display:flex; gap:6px; align-items:center; justify-content:space-between; padding:5px 0; border-bottom:1px solid rgba(255,255,255,0.06);">' +
+                                            '<div style="min-width:0; flex:1;">' +
+                                                '<div style="font-size:0.8rem; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="' + escapeHtml(it.name) + '">' + escapeHtml(it.name) + '</div>' +
+                                                '<div style="font-size:0.72rem; color:#9ca3af;">' + escapeHtml(it.mediaType) + (it.seasonCount ? ' · ' + it.seasonCount + 'S' : '') + (it.productionYear ? ' · ' + it.productionYear : '') + '</div>' +
+                                            '</div>' +
+                                            '<button type="button" class="mal-btn mal-pick-item-btn" style="padding:4px 8px; font-size:0.75rem;" data-item-id="' + escapeHtml(it.itemId) + '">Link</button>' +
+                                        '</div>'
+                                    ).join('');
+
+                                    resultsList.querySelectorAll('.mal-pick-item-btn').forEach(pickBtn => {
+                                        pickBtn.addEventListener('click', async () => {
+                                            pickBtn.disabled = true;
+                                            pickBtn.textContent = '...';
+                                            try {
+                                                await apiFetch('MyAnimeList/Matches', {
+                                                    method: 'POST',
+                                                    body: JSON.stringify({ malId: malId, jellyfinItemId: pickBtn.dataset.itemId })
+                                                });
+                                                await loadAnimeList(false);
+                                            } catch (err) {
+                                                pickBtn.disabled = false;
+                                                pickBtn.textContent = 'Retry';
+                                                page.querySelector('#malAccountMsg').textContent = 'Link failed: ' + err.message;
+                                            }
+                                        });
+                                    });
+                                } catch (err) {
+                                    resultsList.innerHTML = '<small style="color:#f87171;">' + escapeHtml(err.message) + '</small>';
+                                }
+                            }
+
+                            picker.querySelector('.mal-lib-search-go').addEventListener('click', runLibSearch);
+                            let t = null;
+                            searchInput.addEventListener('input', () => { clearTimeout(t); t = setTimeout(runLibSearch, 200); });
+                            runLibSearch();
+                        });
+                    });
 
                     grid.querySelectorAll('.mal-req-btn').forEach(btn => {
                         btn.addEventListener('click', async () => {

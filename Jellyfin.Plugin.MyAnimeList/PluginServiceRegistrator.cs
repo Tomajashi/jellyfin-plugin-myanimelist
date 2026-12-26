@@ -29,6 +29,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
 
         serviceCollection.AddSingleton<UserAccountRepository>();
         serviceCollection.AddSingleton<AnimeRequestRepository>();
+        serviceCollection.AddSingleton<ManualMatchRepository>();
         serviceCollection.AddSingleton<MalPkceHelper>();
         serviceCollection.AddSingleton<IMalApiClient, MalApiClient>();
         serviceCollection.AddSingleton<MalListService>();

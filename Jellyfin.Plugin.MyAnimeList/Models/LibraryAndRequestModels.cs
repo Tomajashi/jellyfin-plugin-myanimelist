@@ -56,6 +56,9 @@ public class LibraryMatchResult
     [JsonPropertyName("confidence")]
     public double Confidence { get; set; }
 
+    [JsonPropertyName("isManualMatch")]
+    public bool IsManualMatch { get; set; }
+
     [JsonPropertyName("matchedSeasonNumber")]
     public int? MatchedSeasonNumber { get; set; }
 
@@ -487,4 +490,49 @@ public class AddToMalListRequestDto
 
     [JsonPropertyName("score")]
     public int? Score { get; set; }
+}
+
+public class ManualMatchRecord
+{
+    [JsonPropertyName("malId")]
+    public int MalId { get; set; }
+
+    [JsonPropertyName("jellyfinItemId")]
+    public Guid JellyfinItemId { get; set; }
+
+    [JsonPropertyName("jellyfinTitle")]
+    public string? JellyfinTitle { get; set; }
+
+    [JsonPropertyName("updatedAtUtc")]
+    public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
+}
+
+public class SetManualMatchRequestDto
+{
+    [JsonPropertyName("malId")]
+    public int MalId { get; set; }
+
+    [JsonPropertyName("jellyfinItemId")]
+    public Guid JellyfinItemId { get; set; }
+}
+
+public class LibrarySearchItemDto
+{
+    [JsonPropertyName("itemId")]
+    public Guid ItemId { get; set; }
+
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = string.Empty;
+
+    [JsonPropertyName("originalTitle")]
+    public string? OriginalTitle { get; set; }
+
+    [JsonPropertyName("mediaType")]
+    public string MediaType { get; set; } = "Series";
+
+    [JsonPropertyName("productionYear")]
+    public int? ProductionYear { get; set; }
+
+    [JsonPropertyName("seasonCount")]
+    public int? SeasonCount { get; set; }
 }

@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Jellyfin.Data.Enums;
 using Jellyfin.Plugin.MyAnimeList.Configuration;
+using Jellyfin.Plugin.MyAnimeList.Data;
 using Jellyfin.Plugin.MyAnimeList.Models;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.TV;
@@ -34,21 +35,24 @@ public partial class LibraryMatcherService
     private readonly ILibraryManager _libraryManager;
     private readonly IUserManager _userManager;
     private readonly IUserDataManager? _userDataManager;
+    private readonly ManualMatchRepository? _manualMatchRepository;
     private readonly Func<PluginConfiguration> _configProvider;
 
     public LibraryMatcherService(
         ILibraryManager libraryManager,
         IUserManager userManager,
-        IUserDataManager userDataManager)
-        : this(libraryManager, userManager, userDataManager, () => Plugin.Instance?.Configuration ?? new PluginConfiguration())
+        IUserDataManager userDataManager,
+        ManualMatchRepository manualMatchRepository)
+        : this(libraryManager, userManager, userDataManager, manualMatchRepository, () => Plugin.Instance?.Configuration ?? new PluginConfiguration())
     {
     }
 
     public LibraryMatcherService(
         ILibraryManager libraryManager,
         IUserManager userManager,
-        Func<PluginConfiguration> configProvider)
-        : this(libraryManager, userManager, null, configProvider)
+        Func<PluginConfiguration> configProvider,
+        ManualMatchRepository? manualMatchRepository = null)
+        : this(libraryManager, userManager, null, manualMatchRepository, configProvider)
     {
     }
 
@@ -56,11 +60,13 @@ public partial class LibraryMatcherService
         ILibraryManager libraryManager,
         IUserManager userManager,
         IUserDataManager? userDataManager,
+        ManualMatchRepository? manualMatchRepository,
         Func<PluginConfiguration> configProvider)
     {
         _libraryManager = libraryManager;
         _userManager = userManager;
         _userDataManager = userDataManager;
+        _manualMatchRepository = manualMatchRepository;
         _configProvider = configProvider;
     }
 
@@ -205,17 +211,75 @@ public partial class LibraryMatcherService
     }
 
     /// <summary>
+    /// Searches the user's Jellyfin Series and Movie items for manual MAL linking.
+    /// </summary>
+    public List<LibrarySearchItemDto> SearchLibraryCandidates(Guid jellyfinUserId, string? query, int limit = 25)
+    {
+        var candidates = GetLibraryCandidates(jellyfinUserId);
+        var clampedLimit = Math.Clamp(limit, 1, 100);
+        var term = query?.Trim() ?? string.Empty;
+        var normTerm = NormalizeTitle(term);
+
+        IEnumerable<LibraryItemCandidate> filtered;
+        if (string.IsNullOrEmpty(term))
+        {
+            filtered = candidates.OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase);
+        }
+        else
+        {
+            filtered = candidates
+                .Select(c =>
+                {
+                    var exactContains = c.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
+                        || (c.OriginalTitle?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false);
+                    var normName = NormalizeTitle(c.Name);
+                    var normOrig = NormalizeTitle(c.OriginalTitle ?? string.Empty);
+                    var normContains = !string.IsNullOrEmpty(normTerm)
+                        && (normName.Contains(normTerm, StringComparison.Ordinal)
+                            || normOrig.Contains(normTerm, StringComparison.Ordinal));
+                    var sim = Math.Max(
+                        ComputeSimilarity(normTerm, normName),
+                        string.IsNullOrEmpty(normOrig) ? 0 : ComputeSimilarity(normTerm, normOrig));
+
+                    var rank = exactContains ? 2.0 + sim : (normContains ? 1.5 + sim : sim);
+                    return (Candidate: c, Rank: rank, Included: exactContains || normContains || sim >= 0.45);
+                })
+                .Where(x => x.Included)
+                .OrderByDescending(x => x.Rank)
+                .ThenBy(x => x.Candidate.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(x => x.Candidate);
+        }
+
+        return filtered
+            .Take(clampedLimit)
+            .Select(c => new LibrarySearchItemDto
+            {
+                ItemId = c.ItemId,
+                Name = c.Name,
+                OriginalTitle = c.OriginalTitle,
+                MediaType = c.MediaType,
+                ProductionYear = c.ProductionYear,
+                SeasonCount = c.SeasonNumbers.Count > 0 ? c.SeasonNumbers.Count : null,
+            })
+            .ToList();
+    }
+
+    /// <summary>
     /// Matches a batch of MAL entries against library candidates.
     /// </summary>
     public Dictionary<int, LibraryMatchResult> MatchEntries(
         IReadOnlyList<MalAnimeListEntry> entries,
         IReadOnlyList<LibraryItemCandidate> libraryItems,
-        double? confidenceThresholdOverride = null)
+        double? confidenceThresholdOverride = null,
+        IReadOnlyDictionary<int, Guid>? manualMatchesOverride = null)
     {
         var threshold = Math.Clamp(
             confidenceThresholdOverride ?? _configProvider().LibraryMatchConfidenceThreshold,
             0.5,
             1.0);
+
+        var manualMap = manualMatchesOverride ?? _manualMatchRepository?.GetMap();
+        var byItemId = libraryItems.ToDictionary(i => i.ItemId);
 
         var byMalId = new Dictionary<string, LibraryItemCandidate>(StringComparer.OrdinalIgnoreCase);
         var byExactTitle = new Dictionary<string, List<LibraryItemCandidate>>(StringComparer.Ordinal);
@@ -279,6 +343,17 @@ public partial class LibraryMatcherService
         {
             if (entry.Node == null || entry.Node.Id <= 0)
             {
+                continue;
+            }
+
+            // Priority 0: Explicit manual MAL ID -> Jellyfin item override
+            if (manualMap != null
+                && manualMap.TryGetValue(entry.Node.Id, out var manualItemId)
+                && byItemId.TryGetValue(manualItemId, out var manualItem))
+            {
+                var manualResult = ToMatchResult(manualItem, "ManualMatch", 1.0, ExtractSeasonNumber(entry.Node));
+                manualResult.IsManualMatch = true;
+                results[entry.Node.Id] = manualResult;
                 continue;
             }
 
