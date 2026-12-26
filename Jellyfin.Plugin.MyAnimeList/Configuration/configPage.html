@@ -6,12 +6,649 @@
 </head>
 <body>
 <div id="MyAnimeListConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-select,emby-checkbox">
+    <style>
+        .mal-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 16px 0 20px; border-bottom: 1px solid rgba(255,255,255,0.12); padding-bottom: 12px; }
+        .mal-tab-btn { background: rgba(255,255,255,0.08); color: #e5e7eb; border: 1px solid rgba(255,255,255,0.12); border-radius: 8px; padding: 8px 16px; cursor: pointer; font-weight: 600; }
+        .mal-tab-btn.active { background: #00a4dc; border-color: #00a4dc; color: #fff; }
+        .mal-panel { display: none; }
+        .mal-panel.active { display: block; }
+        .mal-card-surface { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+        .mal-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+        .mal-stats { display: flex; gap: 10px; flex-wrap: wrap; margin: 12px 0; }
+        .mal-pill { background: rgba(255,255,255,0.08); border-radius: 999px; padding: 5px 12px; font-size: 0.85rem; }
+        .mal-pill.ok { background: rgba(34,197,94,0.2); color: #86efac; }
+        .mal-pill.warn { background: rgba(245,158,11,0.2); color: #fcd34d; }
+        .mal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; margin-top: 16px; }
+        .mal-anime-card { background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; }
+        .mal-poster { width: 100%; height: 280px; object-fit: cover; background: #16161a; }
+        .mal-card-body { padding: 12px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+        .mal-title { font-weight: 700; font-size: 0.95rem; line-height: 1.3; }
+        .mal-subtitle { font-size: 0.8rem; color: #9ca3af; }
+        .mal-meta { font-size: 0.8rem; color: #d1d5db; display: flex; justify-content: space-between; }
+        .mal-badge { display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 0.75rem; font-weight: 600; }
+        .mal-badge.in-lib { background: rgba(34,197,94,0.2); color: #86efac; }
+        .mal-badge.missing { background: rgba(249,115,22,0.2); color: #fdba74; }
+        .mal-badge.requested { background: rgba(59,130,246,0.25); color: #93c5fd; }
+        .mal-actions { margin-top: auto; padding-top: 8px; display: flex; gap: 8px; }
+        .mal-btn { background: #00a4dc; color: #fff; border: 0; border-radius: 6px; padding: 7px 12px; cursor: pointer; font-size: 0.85rem; font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+        .mal-btn.secondary { background: rgba(255,255,255,0.12); color: #f3f4f6; }
+        .mal-btn.danger { background: rgba(239,68,68,0.8); color: #fff; }
+        .mal-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .mal-table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 0.9rem; }
+        .mal-table th, .mal-table td { text-align: left; padding: 10px 8px; border-bottom: 1px solid rgba(255,255,255,0.1); }
+        .mal-input { background: rgba(0,0,0,0.35); color: #fff; border: 1px solid rgba(255,255,255,0.2); border-radius: 6px; padding: 8px 10px; }
+        .mal-status-msg { margin-top: 10px; font-size: 0.9rem; color: #93c5fd; }
+        .mal-toggle-label { display: inline-flex; align-items: center; gap: 8px; background: rgba(0,164,220,0.15); border: 1px solid rgba(0,164,220,0.4); border-radius: 8px; padding: 7px 12px; cursor: pointer; font-weight: 600; }
+    </style>
+
     <div data-role="content">
         <div class="content-primary">
-            <h2>MyAnimeList Plugin</h2>
-            <p>Configure your official MyAnimeList API v2 credentials, library matching, request system, and Ratings score sync.</p>
+            <h2>MyAnimeList</h2>
+            <p>Browse your MyAnimeList anime list against your Jellyfin library, hide anime you already have, request missing titles, and sync scores with <strong>jellyfin-plugin-ratings</strong>.</p>
+
+            <div class="mal-tabs">
+                <button type="button" class="mal-tab-btn active" data-tab="browse">Browse MAL List</button>
+                <button type="button" class="mal-tab-btn" data-tab="requests">Request Queue</button>
+                <button type="button" class="mal-tab-btn" data-tab="sync">Score Sync (Ratings)</button>
+                <button type="button" class="mal-tab-btn" data-tab="settings">Plugin Settings</button>
+            </div>
+
+            <!-- TAB 1: BROWSE -->
+            <div id="mal-tab-browse" class="mal-panel active">
+                <div class="mal-card-surface">
+                    <div class="mal-row" style="justify-content: space-between;">
+                        <div class="mal-row">
+                            <span id="malAccountBadge" class="mal-pill">Checking MAL account...</span>
+                            <input id="malUsernameInput" class="mal-input" type="text" placeholder="MAL username (public list)" style="width: 220px;" />
+                            <button id="malLinkUsernameBtn" type="button" class="mal-btn">Link Username</button>
+                            <button id="malStartOAuthBtn" type="button" class="mal-btn secondary">Connect via MAL OAuth 2.0</button>
+                            <button id="malUnlinkBtn" type="button" class="mal-btn danger" style="display:none;">Unlink</button>
+                        </div>
+                        <button id="malRefreshListBtn" type="button" class="mal-btn secondary">Refresh from MAL</button>
+                    </div>
+                    <div id="malAccountMsg" class="mal-status-msg"></div>
+                </div>
+
+                <div class="mal-card-surface">
+                    <div class="mal-row">
+                        <label class="mal-toggle-label">
+                            <input id="malHideInLibrary" type="checkbox" checked />
+                            <span>Hide anime already in library</span>
+                        </label>
+                        <select id="malStatusFilter" class="mal-input">
+                            <option value="all">All Statuses</option>
+                            <option value="watching">Watching</option>
+                            <option value="plan_to_watch">Plan to Watch</option>
+                            <option value="completed">Completed</option>
+                            <option value="on_hold">On Hold</option>
+                            <option value="dropped">Dropped</option>
+                        </select>
+                        <select id="malSortSelect" class="mal-input">
+                            <option value="updated_desc">Recently Updated</option>
+                            <option value="score_desc">My Score (High -> Low)</option>
+                            <option value="mean_desc">MAL Mean Score</option>
+                            <option value="title_asc">Title (A - Z)</option>
+                            <option value="year_desc">Release Year (Newest)</option>
+                        </select>
+                        <input id="malSearchInput" class="mal-input" type="search" placeholder="Search title..." style="flex:1; min-width: 180px;" />
+                    </div>
+                    <div id="malListStats" class="mal-stats"></div>
+                </div>
+
+                <div id="malAnimeGrid" class="mal-grid"></div>
+            </div>
+
+            <!-- TAB 2: REQUESTS -->
+            <div id="mal-tab-requests" class="mal-panel">
+                <div class="mal-card-surface">
+                    <div class="mal-row" style="justify-content: space-between;">
+                        <h3 style="margin:0;">Anime Requests</h3>
+                        <button id="malRefreshRequestsBtn" type="button" class="mal-btn secondary">Refresh Queue</button>
+                    </div>
+                    <div id="malRequestsMsg" class="mal-status-msg"></div>
+                    <table class="mal-table">
+                        <thead>
+                            <tr>
+                                <th>Anime</th>
+                                <th>Requested By</th>
+                                <th>Status</th>
+                                <th>External</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="malRequestsTableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- TAB 3: SCORE SYNC -->
+            <div id="mal-tab-sync" class="mal-panel">
+                <div class="mal-card-surface">
+                    <h3 style="margin-top:0;">Score Sync with K3ntas/jellyfin-plugin-ratings</h3>
+                    <div id="malSyncStatusPills" class="mal-stats"></div>
+                    <div class="mal-row" style="margin-top: 12px;">
+                        <select id="malRunSyncDirection" class="mal-input">
+                            <option value="Bidirectional">Bidirectional (MAL &lt;-&gt; Jellyfin)</option>
+                            <option value="MalToJellyfin">MAL -&gt; Jellyfin Ratings</option>
+                            <option value="JellyfinToMal">Jellyfin Ratings -&gt; MAL</option>
+                        </select>
+                        <select id="malRunSyncConflict" class="mal-input">
+                            <option value="PreferNewest">Conflict: Prefer Newest</option>
+                            <option value="PreferMal">Conflict: Prefer MAL</option>
+                            <option value="PreferJellyfin">Conflict: Prefer Jellyfin</option>
+                        </select>
+                        <button id="malPreviewSyncBtn" type="button" class="mal-btn secondary">Preview Changes (Dry Run)</button>
+                        <button id="malRunSyncBtn" type="button" class="mal-btn">Run Score Sync Now</button>
+                    </div>
+                    <div id="malSyncMsg" class="mal-status-msg"></div>
+                    <table class="mal-table" id="malSyncTable" style="display:none;">
+                        <thead>
+                            <tr>
+                                <th>Anime</th>
+                                <th>MAL Score</th>
+                                <th>Jellyfin Score</th>
+                                <th>Action</th>
+                                <th>Details</th>
+                            </tr>
+                        </thead>
+                        <tbody id="malSyncTableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- TAB 4: SETTINGS -->
+            <div id="mal-tab-settings" class="mal-panel">
+                <form id="MyAnimeListConfigForm">
+                    <div class="mal-card-surface">
+                        <h3 style="margin-top:0;">Official MyAnimeList API v2</h3>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="cfgMalClientId">MAL Client ID</label>
+                            <input id="cfgMalClientId" type="text" is="emby-input" />
+                            <div class="fieldDescription">Create a free API client at https://myanimelist.net/apiconfig</div>
+                        </div>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="cfgMalClientSecret">MAL Client Secret (optional for PKCE web apps)</label>
+                            <input id="cfgMalClientSecret" type="password" is="emby-input" />
+                        </div>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="cfgMalRedirectUri">OAuth 2.0 Redirect URI</label>
+                            <input id="cfgMalRedirectUri" type="text" is="emby-input" />
+                            <div class="fieldDescription">Register <code id="cfgDefaultRedirectHint"></code> in your MAL API app settings for OAuth 2.0 login &amp; pushing scores to MAL.</div>
+                        </div>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="cfgListCacheMinutes">List Cache Duration (minutes)</label>
+                            <input id="cfgListCacheMinutes" type="number" min="1" max="1440" is="emby-input" />
+                        </div>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="cfgConfidenceThreshold">Library Match Confidence Threshold (0.50 - 1.00)</label>
+                            <input id="cfgConfidenceThreshold" type="number" step="0.01" min="0.50" max="1.00" is="emby-input" />
+                        </div>
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label class="emby-checkbox-label">
+                                <input id="cfgIncludeNsfw" type="checkbox" is="emby-checkbox" />
+                                <span>Include NSFW entries from MAL</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="mal-card-surface">
+                        <h3 style="margin-top:0;">Request System &amp; Jellyseerr / Overseerr</h3>
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label class="emby-checkbox-label">
+                                <input id="cfgAutoApproveBuiltIn" type="checkbox" is="emby-checkbox" />
+                                <span>Auto-approve built-in Jellyfin requests</span>
+                            </label>
+                        </div>
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label class="emby-checkbox-label">
+                                <input id="cfgEnableJellyseerr" type="checkbox" is="emby-checkbox" />
+                                <span>Forward missing anime requests to Jellyseerr / Overseerr</span>
+                            </label>
+                        </div>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="cfgJellyseerrUrl">Jellyseerr / Overseerr URL</label>
+                            <input id="cfgJellyseerrUrl" type="text" is="emby-input" placeholder="http://jellyseerr:5055" />
+                        </div>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="cfgJellyseerrApiKey">Jellyseerr / Overseerr API Key</label>
+                            <input id="cfgJellyseerrApiKey" type="password" is="emby-input" />
+                        </div>
+                        <div class="mal-row">
+                            <button id="cfgTestJellyseerrBtn" type="button" class="mal-btn secondary">Test Jellyseerr Connection</button>
+                            <span id="cfgJellyseerrTestMsg" class="mal-status-msg" style="margin:0;"></span>
+                        </div>
+                    </div>
+
+                    <div class="mal-card-surface">
+                        <h3 style="margin-top:0;">Score Sync Defaults (Ratings Plugin)</h3>
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label class="emby-checkbox-label">
+                                <input id="cfgEnableScoreSync" type="checkbox" is="emby-checkbox" />
+                                <span>Enable scheduled score synchronization</span>
+                            </label>
+                        </div>
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label class="emby-checkbox-label">
+                                <input id="cfgSyncWithRatingsPlugin" type="checkbox" is="emby-checkbox" />
+                                <span>Sync with K3ntas/jellyfin-plugin-ratings</span>
+                            </label>
+                        </div>
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label class="emby-checkbox-label">
+                                <input id="cfgMirrorNativeRating" type="checkbox" is="emby-checkbox" />
+                                <span>Mirror scores to Jellyfin native UserData.Rating</span>
+                            </label>
+                        </div>
+                        <div class="selectContainer">
+                            <label class="selectLabel" for="cfgScoreSyncDirection">Default Sync Direction</label>
+                            <select id="cfgScoreSyncDirection" is="emby-select" class="emby-select-withcolor emby-select">
+                                <option value="Bidirectional">Bidirectional</option>
+                                <option value="MalToJellyfin">MAL to Jellyfin</option>
+                                <option value="JellyfinToMal">Jellyfin to MAL</option>
+                            </select>
+                        </div>
+                        <div class="selectContainer">
+                            <label class="selectLabel" for="cfgScoreConflictStrategy">Conflict Resolution</label>
+                            <select id="cfgScoreConflictStrategy" is="emby-select" class="emby-select-withcolor emby-select">
+                                <option value="PreferNewest">Prefer Newest Timestamp</option>
+                                <option value="PreferMal">Prefer MyAnimeList</option>
+                                <option value="PreferJellyfin">Prefer Jellyfin Ratings</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div>
+                        <button is="emby-button" type="submit" class="raised button-submit block emby-button">
+                            <span>Save Settings</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
         </div>
     </div>
+
+    <script type="text/javascript">
+        (function () {
+            const PLUGIN_ID = 'c8e4f9a2-7b31-4d6e-9a5c-1f8e2d3b4c5a';
+            const page = document.querySelector('#MyAnimeListConfigPage');
+
+            function escapeHtml(str) {
+                if (str === null || str === undefined) return '';
+                return String(str)
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#39;');
+            }
+
+            async function apiFetch(path, options = {}) {
+                const url = ApiClient.getUrl(path);
+                const headers = Object.assign({
+                    'X-Emby-Token': ApiClient.accessToken(),
+                    'Accept': 'application/json'
+                }, options.headers || {});
+                if (options.body && !headers['Content-Type']) {
+                    headers['Content-Type'] = 'application/json';
+                }
+                const resp = await fetch(url, Object.assign({}, options, { headers }));
+                const text = await resp.text();
+                let data = null;
+                try { data = text ? JSON.parse(text) : null; } catch { data = { error: text }; }
+                if (!resp.ok) {
+                    throw new Error((data && (data.error || data.message)) || ('HTTP ' + resp.status));
+                }
+                return data;
+            }
+
+            function switchTab(tabName) {
+                page.querySelectorAll('.mal-tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabName));
+                page.querySelectorAll('.mal-panel').forEach(p => p.classList.toggle('active', p.id === 'mal-tab-' + tabName));
+                if (tabName === 'requests') loadRequests();
+                if (tabName === 'sync') loadSyncStatus();
+            }
+
+            page.querySelectorAll('.mal-tab-btn').forEach(btn => {
+                btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+            });
+
+            async function loadConfig() {
+                const cfg = await ApiClient.getPluginConfiguration(PLUGIN_ID);
+                page.querySelector('#cfgMalClientId').value = cfg.MalClientId || '';
+                page.querySelector('#cfgMalClientSecret').value = cfg.MalClientSecret || '';
+                page.querySelector('#cfgMalRedirectUri').value = cfg.MalRedirectUri || '';
+                page.querySelector('#cfgDefaultRedirectHint').textContent = window.location.origin + '/MyAnimeList/Auth/Callback';
+                page.querySelector('#cfgListCacheMinutes').value = cfg.ListCacheMinutes || 30;
+                page.querySelector('#cfgConfidenceThreshold').value = cfg.LibraryMatchConfidenceThreshold || 0.85;
+                page.querySelector('#cfgIncludeNsfw').checked = !!cfg.IncludeNsfw;
+                page.querySelector('#cfgAutoApproveBuiltIn').checked = !!cfg.AutoApproveBuiltInRequests;
+                page.querySelector('#cfgEnableJellyseerr').checked = !!cfg.EnableJellyseerr;
+                page.querySelector('#cfgJellyseerrUrl').value = cfg.JellyseerrUrl || '';
+                page.querySelector('#cfgJellyseerrApiKey').value = cfg.JellyseerrApiKey || '';
+                page.querySelector('#cfgEnableScoreSync').checked = cfg.EnableScoreSync !== false;
+                page.querySelector('#cfgSyncWithRatingsPlugin').checked = cfg.SyncWithRatingsPlugin !== false;
+                page.querySelector('#cfgMirrorNativeRating').checked = cfg.MirrorToNativeJellyfinRating !== false;
+                page.querySelector('#cfgScoreSyncDirection').value = cfg.ScoreSyncDirection || 'Bidirectional';
+                page.querySelector('#cfgScoreConflictStrategy').value = cfg.ScoreConflictStrategy || 'PreferNewest';
+                page.querySelector('#malRunSyncDirection').value = cfg.ScoreSyncDirection || 'Bidirectional';
+                page.querySelector('#malRunSyncConflict').value = cfg.ScoreConflictStrategy || 'PreferNewest';
+            }
+
+            page.querySelector('#MyAnimeListConfigForm').addEventListener('submit', async (e) => {
+                e.preventDefault();
+                Dashboard.showLoadingMsg();
+                try {
+                    const cfg = await ApiClient.getPluginConfiguration(PLUGIN_ID);
+                    cfg.MalClientId = page.querySelector('#cfgMalClientId').value.trim();
+                    cfg.MalClientSecret = page.querySelector('#cfgMalClientSecret').value.trim();
+                    cfg.MalRedirectUri = page.querySelector('#cfgMalRedirectUri').value.trim();
+                    cfg.ListCacheMinutes = parseInt(page.querySelector('#cfgListCacheMinutes').value, 10) || 30;
+                    cfg.LibraryMatchConfidenceThreshold = parseFloat(page.querySelector('#cfgConfidenceThreshold').value) || 0.85;
+                    cfg.IncludeNsfw = page.querySelector('#cfgIncludeNsfw').checked;
+                    cfg.AutoApproveBuiltInRequests = page.querySelector('#cfgAutoApproveBuiltIn').checked;
+                    cfg.EnableJellyseerr = page.querySelector('#cfgEnableJellyseerr').checked;
+                    cfg.JellyseerrUrl = page.querySelector('#cfgJellyseerrUrl').value.trim();
+                    cfg.JellyseerrApiKey = page.querySelector('#cfgJellyseerrApiKey').value.trim();
+                    cfg.EnableScoreSync = page.querySelector('#cfgEnableScoreSync').checked;
+                    cfg.SyncWithRatingsPlugin = page.querySelector('#cfgSyncWithRatingsPlugin').checked;
+                    cfg.MirrorToNativeJellyfinRating = page.querySelector('#cfgMirrorNativeRating').checked;
+                    cfg.ScoreSyncDirection = page.querySelector('#cfgScoreSyncDirection').value;
+                    cfg.ScoreConflictStrategy = page.querySelector('#cfgScoreConflictStrategy').value;
+                    await ApiClient.updatePluginConfiguration(PLUGIN_ID, cfg);
+                    Dashboard.processPluginConfigurationUpdateResult();
+                } finally {
+                    Dashboard.hideLoadingMsg();
+                }
+            });
+
+            page.querySelector('#cfgTestJellyseerrBtn').addEventListener('click', async () => {
+                const msg = page.querySelector('#cfgJellyseerrTestMsg');
+                msg.textContent = 'Testing Jellyseerr connection...';
+                try {
+                    const res = await apiFetch('MyAnimeList/Jellyseerr/Test', { method: 'POST' });
+                    msg.textContent = res.message;
+                } catch (err) {
+                    msg.textContent = err.message;
+                }
+            });
+
+            async function loadAccount() {
+                const badge = page.querySelector('#malAccountBadge');
+                const unlinkBtn = page.querySelector('#malUnlinkBtn');
+                try {
+                    const acc = await apiFetch('MyAnimeList/Account');
+                    if (acc.isLinked) {
+                        badge.className = 'mal-pill ok';
+                        badge.textContent = 'Linked: ' + acc.malUsername + (acc.oAuthConnected ? ' (OAuth 2.0)' : ' (Public)');
+                        page.querySelector('#malUsernameInput').value = acc.malUsername || '';
+                        unlinkBtn.style.display = 'inline-flex';
+                        await loadAnimeList(false);
+                    } else {
+                        badge.className = 'mal-pill warn';
+                        badge.textContent = 'No MAL account linked';
+                        unlinkBtn.style.display = 'none';
+                        page.querySelector('#malAnimeGrid').innerHTML = '<p style="color:#9ca3af;">Enter your MAL username or connect via OAuth 2.0 above (make sure your MAL Client ID is saved in Plugin Settings).</p>';
+                    }
+                } catch (err) {
+                    badge.className = 'mal-pill warn';
+                    badge.textContent = 'Error: ' + err.message;
+                }
+            }
+
+            async function loadAnimeList(forceRefresh) {
+                const grid = page.querySelector('#malAnimeGrid');
+                const stats = page.querySelector('#malListStats');
+                const hide = page.querySelector('#malHideInLibrary').checked;
+                const status = page.querySelector('#malStatusFilter').value;
+                const sort = page.querySelector('#malSortSelect').value;
+                const search = page.querySelector('#malSearchInput').value.trim();
+
+                const qs = new URLSearchParams({
+                    hideInLibrary: String(hide),
+                    status: status,
+                    sort: sort,
+                    refresh: String(!!forceRefresh)
+                });
+                if (search) qs.set('search', search);
+
+                grid.innerHTML = '<p style="color:#9ca3af;">Loading MyAnimeList &amp; scanning Jellyfin library...</p>';
+                try {
+                    const data = await apiFetch('MyAnimeList/List?' + qs.toString());
+                    stats.innerHTML =
+                        '<span class="mal-pill">Total MAL: <strong>' + data.totalCount + '</strong></span>' +
+                        '<span class="mal-pill ok">In Library: <strong>' + data.inLibraryCount + '</strong></span>' +
+                        '<span class="mal-pill warn">Missing: <strong>' + data.missingCount + '</strong></span>' +
+                        '<span class="mal-pill">Showing: <strong>' + data.filteredCount + '</strong></span>';
+
+                    if (!data.items || data.items.length === 0) {
+                        grid.innerHTML = '<p style="color:#9ca3af;">No anime match the current filters.</p>';
+                        return;
+                    }
+
+                    grid.innerHTML = data.items.map(item => {
+                        const inLib = item.libraryMatch && item.libraryMatch.isInLibrary;
+                        const req = item.request;
+                        let badgeHtml = inLib
+                            ? '<span class="mal-badge in-lib" title="Matched via ' + escapeHtml(item.libraryMatch.matchMethod) + ' (' + Math.round(item.libraryMatch.confidence * 100) + '%)">In Library</span>'
+                            : '<span class="mal-badge missing">Not in Library</span>';
+
+                        if (!inLib && req) {
+                            badgeHtml += ' <span class="mal-badge requested">' + escapeHtml(req.status) + '</span>';
+                        }
+
+                        let actionHtml = '';
+                        if (inLib) {
+                            actionHtml = '<a class="mal-btn secondary" href="#!/details?id=' + encodeURIComponent(item.libraryMatch.jellyfinItemId) + '">Open in Jellyfin</a>';
+                        } else if (req && req.status !== 'Declined') {
+                            actionHtml = '<button type="button" class="mal-btn secondary" disabled>' + escapeHtml(req.status) + '</button>';
+                        } else {
+                            actionHtml = '<button type="button" class="mal-btn mal-req-btn" data-mal-id="' + item.malId + '" data-title="' + escapeHtml(item.title) + '" data-en="' + escapeHtml(item.englishTitle || '') + '" data-type="' + escapeHtml(item.mediaType || 'tv') + '" data-pic="' + escapeHtml(item.pictureUrl || '') + '" data-year="' + (item.year || '') + '">Request Anime</button>';
+                        }
+
+                        const scoreText = item.userScore > 0 ? ('My Score: ' + item.userScore + '/10') : 'Unrated';
+                        const sub = item.englishTitle && item.englishTitle !== item.title ? item.englishTitle : ((item.mediaType || '').toUpperCase() + (item.year ? ' • ' + item.year : ''));
+
+                        return '<div class="mal-anime-card">' +
+                            (item.pictureUrl ? '<img class="mal-poster" loading="lazy" src="' + escapeHtml(item.pictureUrl) + '" alt="' + escapeHtml(item.title) + '" />' : '<div class="mal-poster"></div>') +
+                            '<div class="mal-card-body">' +
+                                '<div class="mal-title">' + escapeHtml(item.title) + '</div>' +
+                                '<div class="mal-subtitle">' + escapeHtml(sub) + '</div>' +
+                                '<div class="mal-meta"><span>' + escapeHtml(item.listStatus.replace(/_/g, ' ')) + '</span><span>' + escapeHtml(scoreText) + '</span></div>' +
+                                '<div>' + badgeHtml + '</div>' +
+                                '<div class="mal-actions">' +
+                                    actionHtml +
+                                    '<a class="mal-btn secondary" target="_blank" rel="noopener" href="' + escapeHtml(item.malUrl) + '">MAL</a>' +
+                                '</div>' +
+                            '</div>' +
+                        '</div>';
+                    }).join('');
+
+                    grid.querySelectorAll('.mal-req-btn').forEach(btn => {
+                        btn.addEventListener('click', async () => {
+                            btn.disabled = true;
+                            btn.textContent = 'Requesting...';
+                            try {
+                                const created = await apiFetch('MyAnimeList/Requests', {
+                                    method: 'POST',
+                                    body: JSON.stringify({
+                                        malId: parseInt(btn.dataset.malId, 10),
+                                        title: btn.dataset.title,
+                                        englishTitle: btn.dataset.en || null,
+                                        mediaType: btn.dataset.type || 'tv',
+                                        pictureUrl: btn.dataset.pic || null,
+                                        year: btn.dataset.year ? parseInt(btn.dataset.year, 10) : null
+                                    })
+                                });
+                                btn.textContent = created.status;
+                                btn.classList.add('secondary');
+                            } catch (err) {
+                                btn.disabled = false;
+                                btn.textContent = 'Retry Request';
+                                page.querySelector('#malAccountMsg').textContent = 'Request failed: ' + err.message;
+                            }
+                        });
+                    });
+                } catch (err) {
+                    grid.innerHTML = '<p style="color:#f87171;">' + escapeHtml(err.message) + '</p>';
+                }
+            }
+
+            page.querySelector('#malLinkUsernameBtn').addEventListener('click', async () => {
+                const username = page.querySelector('#malUsernameInput').value.trim();
+                const msg = page.querySelector('#malAccountMsg');
+                if (!username) { msg.textContent = 'Enter a MyAnimeList username first.'; return; }
+                msg.textContent = 'Linking ' + username + '...';
+                try {
+                    await apiFetch('MyAnimeList/Account/Link', {
+                        method: 'POST',
+                        body: JSON.stringify({ malUsername: username, autoSyncScores: true })
+                    });
+                    msg.textContent = 'Linked MyAnimeList username ' + username + '.';
+                    await loadAccount();
+                } catch (err) {
+                    msg.textContent = err.message;
+                }
+            });
+
+            page.querySelector('#malStartOAuthBtn').addEventListener('click', async () => {
+                const msg = page.querySelector('#malAccountMsg');
+                try {
+                    const res = await apiFetch('MyAnimeList/Auth/Start', { method: 'POST' });
+                    window.open(res.authorizeUrl, '_blank', 'noopener,width=600,height=720');
+                    msg.textContent = 'Complete login in the MyAnimeList popup window, then click Refresh from MAL.';
+                } catch (err) {
+                    msg.textContent = err.message;
+                }
+            });
+
+            page.querySelector('#malUnlinkBtn').addEventListener('click', async () => {
+                await apiFetch('MyAnimeList/Account', { method: 'DELETE' });
+                page.querySelector('#malAccountMsg').textContent = 'Unlinked MyAnimeList account.';
+                await loadAccount();
+            });
+
+            page.querySelector('#malRefreshListBtn').addEventListener('click', () => loadAnimeList(true));
+            page.querySelector('#malHideInLibrary').addEventListener('change', () => loadAnimeList(false));
+            page.querySelector('#malStatusFilter').addEventListener('change', () => loadAnimeList(false));
+            page.querySelector('#malSortSelect').addEventListener('change', () => loadAnimeList(false));
+
+            let searchTimer = null;
+            page.querySelector('#malSearchInput').addEventListener('input', () => {
+                clearTimeout(searchTimer);
+                searchTimer = setTimeout(() => loadAnimeList(false), 250);
+            });
+
+            async function loadRequests() {
+                const tbody = page.querySelector('#malRequestsTableBody');
+                const msg = page.querySelector('#malRequestsMsg');
+                tbody.innerHTML = '<tr><td colspan="5">Loading requests...</td></tr>';
+                try {
+                    const list = await apiFetch('MyAnimeList/Requests?all=true');
+                    if (!list || list.length === 0) {
+                        tbody.innerHTML = '<tr><td colspan="5" style="color:#9ca3af;">No anime requests yet.</td></tr>';
+                        return;
+                    }
+                    tbody.innerHTML = list.map(r => {
+                        const ext = r.externalProvider
+                            ? (escapeHtml(r.externalProvider) + (r.externalRequestId ? ' #' + escapeHtml(r.externalRequestId) : ''))
+                            : 'Built-in Queue';
+                        return '<tr>' +
+                            '<td><strong>' + escapeHtml(r.title) + '</strong>' + (r.notes ? '<div style="font-size:0.8rem;color:#9ca3af;">' + escapeHtml(r.notes) + '</div>' : '') + '</td>' +
+                            '<td>' + escapeHtml(r.requestedByUsername) + '</td>' +
+                            '<td><span class="mal-badge requested">' + escapeHtml(r.status) + '</span></td>' +
+                            '<td>' + ext + '</td>' +
+                            '<td class="mal-row">' +
+                                '<button type="button" class="mal-btn secondary mal-st-btn" data-id="' + r.id + '" data-st="Approved">Approve</button>' +
+                                '<button type="button" class="mal-btn secondary mal-st-btn" data-id="' + r.id + '" data-st="Available">Available</button>' +
+                                '<button type="button" class="mal-btn danger mal-st-btn" data-id="' + r.id + '" data-st="Declined">Decline</button>' +
+                            '</td>' +
+                        '</tr>';
+                    }).join('');
+
+                    tbody.querySelectorAll('.mal-st-btn').forEach(btn => {
+                        btn.addEventListener('click', async () => {
+                            try {
+                                await apiFetch('MyAnimeList/Requests/' + btn.dataset.id + '/Status', {
+                                    method: 'PUT',
+                                    body: JSON.stringify({ status: btn.dataset.st })
+                                });
+                                await loadRequests();
+                            } catch (err) {
+                                msg.textContent = err.message;
+                            }
+                        });
+                    });
+                } catch (err) {
+                    tbody.innerHTML = '<tr><td colspan="5" style="color:#f87171;">' + escapeHtml(err.message) + '</td></tr>';
+                }
+            }
+
+            page.querySelector('#malRefreshRequestsBtn').addEventListener('click', loadRequests);
+
+            async function loadSyncStatus() {
+                const pills = page.querySelector('#malSyncStatusPills');
+                try {
+                    const st = await apiFetch('MyAnimeList/Sync/Status');
+                    pills.innerHTML =
+                        '<span class="mal-pill ' + (st.ratingsPluginDetected ? 'ok' : 'warn') + '">Ratings Plugin: <strong>' + (st.ratingsPluginDetected ? 'Detected' : 'Not Detected') + '</strong></span>' +
+                        '<span class="mal-pill">Active Bridge: <strong>' + escapeHtml(st.ratingsPluginMode) + '</strong></span>' +
+                        '<span class="mal-pill">Native Mirror: <strong>' + (st.mirrorToNativeJellyfinRating ? 'On' : 'Off') + '</strong></span>';
+                } catch (err) {
+                    pills.innerHTML = '<span class="mal-pill warn">' + escapeHtml(err.message) + '</span>';
+                }
+            }
+
+            async function triggerScoreSync(dryRun) {
+                const msg = page.querySelector('#malSyncMsg');
+                const table = page.querySelector('#malSyncTable');
+                const tbody = page.querySelector('#malSyncTableBody');
+                msg.textContent = dryRun ? 'Computing score sync preview...' : 'Synchronizing scores...';
+                try {
+                    const summary = await apiFetch('MyAnimeList/Sync/Scores', {
+                        method: 'POST',
+                        body: JSON.stringify({
+                            dryRun: dryRun,
+                            direction: page.querySelector('#malRunSyncDirection').value,
+                            conflictStrategy: page.querySelector('#malRunSyncConflict').value
+                        })
+                    });
+
+                    msg.textContent = (dryRun ? '[Dry Run] ' : '[Completed] ') +
+                        'Matched: ' + summary.matchedItemsCount +
+                        ' | -> Jellyfin: ' + summary.pushedToJellyfinCount +
+                        ' | -> MAL: ' + summary.pushedToMalCount +
+                        ' | Unchanged: ' + summary.unchangedCount +
+                        ' | Skipped: ' + summary.skippedCount;
+
+                    if (summary.items && summary.items.length > 0) {
+                        table.style.display = 'table';
+                        tbody.innerHTML = summary.items.map(it =>
+                            '<tr>' +
+                                '<td>' + escapeHtml(it.title) + '</td>' +
+                                '<td>' + (it.malScore || '-') + '</td>' +
+                                '<td>' + (it.jellyfinScore ? it.jellyfinScore : '-') + '</td>' +
+                                '<td><span class="mal-badge requested">' + escapeHtml(it.action) + '</span></td>' +
+                                '<td>' + escapeHtml(it.message) + '</td>' +
+                            '</tr>'
+                        ).join('');
+                    } else {
+                        table.style.display = 'none';
+                    }
+                } catch (err) {
+                    msg.textContent = 'Sync failed: ' + err.message;
+                }
+            }
+
+            page.querySelector('#malPreviewSyncBtn').addEventListener('click', () => triggerScoreSync(true));
+            page.querySelector('#malRunSyncBtn').addEventListener('click', () => triggerScoreSync(false));
+
+            page.addEventListener('pageshow', async () => {
+                await loadConfig();
+                await loadAccount();
+                await loadSyncStatus();
+            });
+        })();
+    </script>
 </div>
 </body>
 </html>
