@@ -108,10 +108,10 @@
 
                     <div class="mal-row" style="justify-content: space-between;">
                         <div class="mal-filter-group" id="malNsfwFilterGroup">
-                            <span class="mal-filter-label">NSFW:</span>
-                            <button type="button" class="mal-chip active" data-nsfw="hide">Hide NSFW</button>
+                            <span class="mal-filter-label">Hentai / NSFW:</span>
+                            <button type="button" class="mal-chip active" data-nsfw="hide">Hide Hentai</button>
                             <button type="button" class="mal-chip" data-nsfw="all">Show All</button>
-                            <button type="button" class="mal-chip" data-nsfw="only">Only NSFW</button>
+                            <button type="button" class="mal-chip" data-nsfw="only">Only Hentai</button>
                         </div>
 
                         <div class="mal-row" style="flex: 1; justify-content: flex-end;">
@@ -552,7 +552,7 @@
                         '<span class="mal-pill">Total MAL: <strong>' + data.totalCount + '</strong></span>' +
                         '<span class="mal-pill ok">In Library: <strong>' + data.inLibraryCount + '</strong></span>' +
                         '<span class="mal-pill warn">Missing: <strong>' + data.missingCount + '</strong></span>' +
-                        (data.nsfwCount > 0 ? '<span class="mal-pill">NSFW: <strong>' + data.nsfwCount + '</strong></span>' : '') +
+                        (data.nsfwCount > 0 ? '<span class="mal-pill">Hentai: <strong>' + data.nsfwCount + '</strong></span>' : '') +
                         '<span class="mal-pill">Showing: <strong>' + data.filteredCount + '</strong></span>';
 
                     if (!data.items || data.items.length === 0) {
@@ -578,7 +578,7 @@
                         }
 
                         if (item.isNsfw) {
-                            badgeHtml += ' <span class="mal-badge nsfw">NSFW</span>';
+                            badgeHtml += ' <span class="mal-badge nsfw">Hentai</span>';
                         }
 
                         let actionHtml = '';

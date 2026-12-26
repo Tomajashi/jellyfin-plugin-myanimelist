@@ -103,13 +103,19 @@ public class ListFilteringTests
     }
 
     [Fact]
-    public void IsNsfwAnime_DetectsGrayBlackAndGenres()
+    public void IsNsfwAnime_OnlyFlagsHentaiAndNotViolentMatureAnime()
     {
-        Assert.False(MalListFilterHelper.IsNsfwAnime("white", ["Action", "Fantasy"]));
-        Assert.True(MalListFilterHelper.IsNsfwAnime("gray", ["Comedy"]));
-        Assert.True(MalListFilterHelper.IsNsfwAnime("black", []));
-        Assert.True(MalListFilterHelper.IsNsfwAnime("white", ["Hentai"]));
-        Assert.True(MalListFilterHelper.IsNsfwAnime(null, ["Erotica"]));
+        // Regular and violent/mature R/R+ ("gray") anime must NOT be treated as Hentai/NSFW
+        Assert.False(MalListFilterHelper.IsNsfwAnime("white", ["Action", "Fantasy"], "pg_13"));
+        Assert.False(MalListFilterHelper.IsNsfwAnime("gray", ["Action", "Gore", "Drama"], "r"));
+        Assert.False(MalListFilterHelper.IsNsfwAnime("gray", ["Action", "Ecchi"], "r+"));
+        Assert.False(MalListFilterHelper.IsNsfwAnime(null, ["Erotica"], "r+"));
+
+        // Explicit Hentai (rating "rx", nsfw "black", or genre "Hentai") MUST be flagged
+        Assert.True(MalListFilterHelper.IsNsfwAnime("black", [], "rx"));
+        Assert.True(MalListFilterHelper.IsNsfwAnime("gray", [], "rx"));
+        Assert.True(MalListFilterHelper.IsNsfwAnime("black", ["Comedy"], null));
+        Assert.True(MalListFilterHelper.IsNsfwAnime("white", ["Hentai"], null));
     }
 
     [Fact]

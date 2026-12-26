@@ -255,16 +255,13 @@ public partial class MyAnimeListController : ControllerBase
                 return NotFound(new { error = "No MyAnimeList account is linked for this user." });
             }
 
-            // Always request nsfw=true from MAL API when the user wants to view all or only NSFW entries
-            // so switching NSFW filter works immediately without requiring a separate settings toggle.
-            var needsNsfwFetch = !string.Equals(nsfw?.Trim(), "hide", StringComparison.OrdinalIgnoreCase)
-                || (Plugin.Instance?.Configuration.IncludeNsfw ?? false);
-
+            // Always fetch with nsfw=true from MAL API v2 so MAL does not drop "gray" violent/mature anime
+            // (like Attack on Titan, Berserk, Chainsaw Man). We filter Hentai (rx / black / Hentai genre) ourselves.
             var entries = await _malListService.GetAnimeListForUserAsync(
                 targetUserId,
                 refresh,
                 cancellationToken,
-                includeNsfwOverride: needsNsfwFetch).ConfigureAwait(false);
+                includeNsfwOverride: true).ConfigureAwait(false);
 
             var candidates = _libraryMatcher.GetLibraryCandidates(targetUserId);
             var matchMap = _libraryMatcher.MatchEntries(entries, candidates);
@@ -292,7 +289,7 @@ public partial class MyAnimeListController : ControllerBase
                 }
 
                 var genres = node.Genres.Select(g => g.Name).ToList();
-                var isNsfw = MalListFilterHelper.IsNsfwAnime(node.Nsfw, genres);
+                var isNsfw = MalListFilterHelper.IsNsfwAnime(node.Nsfw, genres, node.Rating);
                 if (isNsfw)
                 {
                     nsfwCount++;
@@ -578,7 +575,7 @@ public partial class MyAnimeListController : ControllerBase
                 NumEpisodes = n.NumEpisodes,
                 Year = LibraryMatcherService.ExtractMalYear(n),
                 MeanScore = n.Mean,
-                IsNsfw = MalListFilterHelper.IsNsfwAnime(n.Nsfw, n.Genres.Select(g => g.Name)),
+                IsNsfw = MalListFilterHelper.IsNsfwAnime(n.Nsfw, n.Genres.Select(g => g.Name), n.Rating),
             }).ToList();
 
             return Ok(results);

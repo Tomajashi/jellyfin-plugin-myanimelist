@@ -10,18 +10,24 @@ public static class MalListFilterHelper
     private static readonly HashSet<string> NsfwGenreNames = new(StringComparer.OrdinalIgnoreCase)
     {
         "Hentai",
-        "Erotica",
     };
 
-    public static bool IsNsfwAnime(string? nsfwTag, IEnumerable<string>? genres)
+    /// <summary>
+    /// Classifies only explicit Hentai (MAL rating "rx", nsfw "black", or genre "Hentai") as NSFW.
+    /// Violent or mature action anime (MAL nsfw "gray", rating "r" / "r+") are intentionally NOT treated as NSFW.
+    /// </summary>
+    public static bool IsNsfwAnime(string? nsfwTag, IEnumerable<string>? genres, string? rating = null)
     {
-        if (!string.IsNullOrWhiteSpace(nsfwTag))
+        if (!string.IsNullOrWhiteSpace(rating)
+            && string.Equals(rating.Trim(), "rx", StringComparison.OrdinalIgnoreCase))
         {
-            var normalized = nsfwTag.Trim().ToLowerInvariant();
-            if (normalized is "gray" or "black")
-            {
-                return true;
-            }
+            return true;
+        }
+
+        if (!string.IsNullOrWhiteSpace(nsfwTag)
+            && string.Equals(nsfwTag.Trim(), "black", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
         }
 
         if (genres != null && genres.Any(g => NsfwGenreNames.Contains(g)))
