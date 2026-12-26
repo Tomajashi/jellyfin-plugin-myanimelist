@@ -1,0 +1,11 @@
+[
+  {
+    "guid": "c8e4f9a2-7b31-4d6e-9a5c-1f8e2d3b4c5a",
+    "name": "MyAnimeList",
+    "description": "Connects to the official MyAnimeList API v2 to pull each user's anime list, match entries against your Jellyfin library, hide anime already in your library, request missing titles (built-in queue + Jellyseerr/Overseerr), and perform two-way score sync with K3ntas/jellyfin-plugin-ratings.",
+    "overview": "Browse your MyAnimeList list in Jellyfin, hide owned anime, request missing titles, and sync scores with jellyfin-plugin-ratings.",
+    "owner": "Tomajashi",
+    "category": "General",
+    "versions": []
+  }
+]

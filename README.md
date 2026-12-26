@@ -1,49 +1,75 @@
 # Jellyfin MyAnimeList Plugin
 
-An open-source Jellyfin 12.4+ plugin that integrates with the official [MyAnimeList API v2](https://myanimelist.net/apiconfig/references/api/v2) so Jellyfin users can browse their MAL anime list, hide shows/movies already in the Jellyfin library, request missing titles, and optionally sync scores with [K3ntas/jellyfin-plugin-ratings](https://github.com/K3ntas/jellyfin-plugin-ratings).
+An open-source **Jellyfin 12.4+** plugin that connects to the official [MyAnimeList API v2](https://myanimelist.net/apiconfig/references/api/v2) so Jellyfin users can browse their MAL anime list, hide anime already present in their Jellyfin library, request missing anime, and sync scores two-way with [K3ntas/jellyfin-plugin-ratings](https://github.com/K3ntas/jellyfin-plugin-ratings).
 
 ## Features
 
 - **Official MyAnimeList API v2 Integration**
-  - Pull any user's public anime list using your MAL Client ID (`X-MAL-CLIENT-ID`), or link accounts with **OAuth 2.0 PKCE** for private lists and writing score updates back to MAL.
-  - Automatic pagination, token refresh, and per-user caching.
+  - Pull any user's public anime list with your MAL Client ID (`X-MAL-CLIENT-ID`).
+  - Full **OAuth 2.0 PKCE** (`plain` challenge, as required by MAL API v2) for private anime lists and pushing score updates back to MyAnimeList, with automatic token refresh.
+  - Paginated fetching (`paging.next`), rate-limit retries, and configurable per-user caching.
 - **Jellyfin Library Matcher & Hide-in-Library Filter**
-  - Matches MAL entries against your Jellyfin `Series` and `Movie` libraries using provider IDs (`Mal`, `AniDb`, `AniList`, `Tmdb`, `Tvdb`) plus normalized multi-title matching (canonical, English, Japanese, and synonyms).
-  - One-click **Hide anime already in library** toggle, status filters (`watching`, `completed`, `plan_to_watch`, `on_hold`, `dropped`), and direct links to matched library items.
+  - Matches MAL anime against your Jellyfin `Series` and `Movie` items via Provider IDs (`Mal`, `MyAnimeList`), normalized canonical/English/Japanese/synonym titles (with season-suffix handling), and Levenshtein fuzzy similarity scoring.
+  - One-click **Hide anime already in library** toggle, status filters (`watching`, `plan_to_watch`, `completed`, `on_hold`, `dropped`), live title search, sorting, and direct **Open in Jellyfin** links.
 - **Request Missing Anime**
-  - Built-in request queue stored inside Jellyfin with admin approval/status management.
-  - Optional **Jellyseerr / Overseerr / Seerr** integration to automatically resolve TMDB IDs and submit TV/movie requests.
-- **Two-Way Score Sync with `jellyfin-plugin-ratings`**
+  - **Built-in Jellyfin Request Queue** (`DataPath/myanimelist/requests.json`) with duplicate prevention, admin Approve/Decline/Available controls, and automatic transition to `Available` once a requested anime appears in the library.
+  - **Optional Jellyseerr / Overseerr / Seerr Integration** that resolves TMDB IDs automatically and submits TV/movie requests.
+- **Two-Way Score Sync with `K3ntas/jellyfin-plugin-ratings`**
   - Configurable direction (`Bidirectional`, `MalToJellyfin`, `JellyfinToMal`) and conflict resolution (`PreferNewest`, `PreferMal`, `PreferJellyfin`).
-  - Integrates directly with `K3ntas/jellyfin-plugin-ratings` (`RatingsRepository` / `ratings.json`) and mirrors Jellyfin's native `UserData.Rating`.
-  - Includes a dry-run preview and a Jellyfin Scheduled Task for automatic syncing.
-
-## Requirements
-
-- **Jellyfin Server**: `12.4.0` or newer (`.NET 10.0`)
-- **MyAnimeList API Client ID**: Create a free API client at <https://myanimelist.net/apiconfig>
-  - For read-only public lists: only the **Client ID** is required.
-  - For private lists and pushing scores to MAL: configure an OAuth 2.0 redirect URI pointing to your Jellyfin server's callback endpoint (`/MyAnimeList/Auth/Callback`).
+  - Zero hard DLL dependency: connects live to `RatingsRepository` via DI when `jellyfin-plugin-ratings` is installed, falls back to atomic read/write on `DataPath/ratings/ratings.json` (preserving existing reviews), and optionally mirrors Jellyfin's native `UserData.Rating`.
+  - Includes a **Dry-Run Preview** in the UI and a Jellyfin **Scheduled Task** (`Sync MyAnimeList & Ratings Scores`).
 
 ## Installation
 
-Add this repository URL in Jellyfin (**Dashboard → Plugins → Repositories → +**):
+1. In Jellyfin, open **Dashboard → Plugins → Repositories → +**.
+2. Add the repository manifest URL:
+   ```text
+   https://raw.githubusercontent.com/Tomajashi/jellyfin-plugin-myanimelist/main/manifest.json
+   ```
+3. Install **MyAnimeList** from the catalog and restart Jellyfin.
 
-```text
-https://raw.githubusercontent.com/Tomajashi/jellyfin-plugin-myanimelist/main/manifest.json
-```
+> **Tip:** To publish a release package and populate `manifest.json`, push a git tag such as `v1.0.0.0` (or run the **Release Plugin** GitHub Actions workflow manually).
 
-Then install **MyAnimeList** from the plugin catalog and restart Jellyfin.
+## Setup Guide
 
-## Building from Source
+1. Go to <https://myanimelist.net/apiconfig> and create a free API client.
+   - Copy the **Client ID** into **Dashboard → Plugins → MyAnimeList → Plugin Settings**.
+   - *(Optional, for private lists and pushing scores to MAL)* Add your Jellyfin OAuth callback URL as an App Redirect URL in MAL:
+     ```text
+     https://<your-jellyfin-host>/MyAnimeList/Auth/Callback
+     ```
+2. *(Optional)* Enable **Jellyseerr / Overseerr** in Plugin Settings, enter your server URL & API key, and click **Test Jellyseerr Connection**.
+3. *(Optional)* Configure **Score Sync** direction and conflict resolution. If `K3ntas/jellyfin-plugin-ratings` is installed, it is detected automatically.
+4. Open **MyAnimeList** from the Jellyfin menu (or Plugin Settings → **Browse MAL List**) to link your MAL account!
 
-Requires the **.NET 10.0 SDK**:
+## REST API Endpoints
+
+| Method | Route | Description |
+| :--- | :--- | :--- |
+| `GET` | `/MyAnimeList/Account` | Get linked MAL account status for the current user |
+| `POST` | `/MyAnimeList/Account/Link` | Link a public MAL username |
+| `POST` | `/MyAnimeList/Auth/Start` | Start OAuth 2.0 PKCE flow |
+| `GET` | `/MyAnimeList/Auth/Callback` | OAuth 2.0 redirect callback |
+| `DELETE` | `/MyAnimeList/Account` | Unlink MAL account |
+| `GET` | `/MyAnimeList/List` | Fetch MAL list matched against library (`hideInLibrary`, `status`, `search`, `sort`, `refresh`) |
+| `GET` | `/MyAnimeList/Requests` | View built-in anime request queue |
+| `POST` | `/MyAnimeList/Requests` | Create anime request (built-in + optional Jellyseerr) |
+| `PUT` | `/MyAnimeList/Requests/{id}/Status` | Update request status (Admin) |
+| `DELETE` | `/MyAnimeList/Requests/{id}` | Cancel/delete request |
+| `POST` | `/MyAnimeList/Jellyseerr/Test` | Test Jellyseerr/Overseerr connectivity (Admin) |
+| `GET` | `/MyAnimeList/Sync/Status` | Check Ratings plugin detection & score sync mode |
+| `POST` | `/MyAnimeList/Sync/Scores` | Run dry-run preview or live two-way score sync |
+
+## Building & Testing from Source
+
+Requires **.NET 10.0 SDK**:
 
 ```bash
-dotnet build -c Release
-dotnet test
+dotnet restore Jellyfin.Plugin.MyAnimeList.sln
+dotnet build Jellyfin.Plugin.MyAnimeList.sln -c Release --no-restore
+dotnet test Jellyfin.Plugin.MyAnimeList.sln -c Release --no-build
 ```
 
 ## License
 
-Licensed under the [MIT License](LICENSE). Anyone is free to use, modify, and adapt this project.
+Licensed under the [MIT License](LICENSE). Anyone is free to use, modify, distribute, and adapt this project.
