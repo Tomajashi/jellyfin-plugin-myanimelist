@@ -156,10 +156,24 @@
                 } catch (e) { msg.textContent = e.message; }
             });
             page.querySelector('#malbOAuthBtn').addEventListener('click', async () => {
+                const msg = page.querySelector('#malbMsg');
+                const popup = window.open('about:blank', 'mal_oauth', 'width=640,height=740');
+                msg.textContent = 'Starting MyAnimeList OAuth 2.0 login...';
                 try {
                     const res = await callApi('MyAnimeList/Auth/Start', { method: 'POST' });
-                    window.open(res.authorizeUrl, '_blank', 'noopener,width=600,height=720');
-                } catch (e) { page.querySelector('#malbMsg').textContent = e.message; }
+                    const authUrl = res.authorizeUrl || res.AuthorizeUrl;
+                    if (!authUrl) {
+                        if (popup && !popup.closed) popup.close();
+                        throw new Error('Server did not return an authorization URL.');
+                    }
+                    if (popup && !popup.closed) {
+                        popup.location.href = authUrl;
+                    }
+                    msg.innerHTML = 'Finish login in the popup, then click Refresh. <a target="_blank" rel="noopener" style="color:#38bdf8;" href="' + esc(authUrl) + '">Open MAL login</a>';
+                } catch (e) {
+                    if (popup && !popup.closed) popup.close();
+                    msg.textContent = e.message;
+                }
             });
             page.querySelector('#malbSyncBtn').addEventListener('click', async () => {
                 page.querySelector('#malbMsg').textContent = 'Syncing scores...';

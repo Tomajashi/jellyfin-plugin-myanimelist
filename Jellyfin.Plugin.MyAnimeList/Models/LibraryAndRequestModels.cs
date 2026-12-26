@@ -25,24 +25,34 @@ public class LibraryItemCandidate
 /// </summary>
 public class LibraryMatchResult
 {
+    [JsonPropertyName("isInLibrary")]
     public bool IsInLibrary { get; set; }
 
+    [JsonPropertyName("jellyfinItemId")]
     public Guid? JellyfinItemId { get; set; }
 
+    [JsonPropertyName("jellyfinTitle")]
     public string? JellyfinTitle { get; set; }
 
+    [JsonPropertyName("jellyfinMediaType")]
     public string? JellyfinMediaType { get; set; }
 
+    [JsonPropertyName("productionYear")]
     public int? ProductionYear { get; set; }
 
+    [JsonPropertyName("matchMethod")]
     public string MatchMethod { get; set; } = "None";
 
+    [JsonPropertyName("confidence")]
     public double Confidence { get; set; }
 
+    [JsonPropertyName("tmdbId")]
     public string? TmdbId { get; set; }
 
+    [JsonPropertyName("imdbId")]
     public string? ImdbId { get; set; }
 
+    [JsonPropertyName("aniDbId")]
     public string? AniDbId { get; set; }
 }
 
@@ -51,55 +61,79 @@ public class LibraryMatchResult
 /// </summary>
 public class MalLibraryItemDto
 {
+    [JsonPropertyName("malId")]
     public int MalId { get; set; }
 
+    [JsonPropertyName("title")]
     public string Title { get; set; } = string.Empty;
 
+    [JsonPropertyName("englishTitle")]
     public string? EnglishTitle { get; set; }
 
+    [JsonPropertyName("japaneseTitle")]
     public string? JapaneseTitle { get; set; }
 
+    [JsonPropertyName("pictureUrl")]
     public string? PictureUrl { get; set; }
 
+    [JsonPropertyName("mediaType")]
     public string? MediaType { get; set; }
 
+    [JsonPropertyName("numEpisodes")]
     public int NumEpisodes { get; set; }
 
+    [JsonPropertyName("year")]
     public int? Year { get; set; }
 
+    [JsonPropertyName("malMeanScore")]
     public double? MalMeanScore { get; set; }
 
+    [JsonPropertyName("listStatus")]
     public string ListStatus { get; set; } = string.Empty;
 
+    [JsonPropertyName("userScore")]
     public int UserScore { get; set; }
 
+    [JsonPropertyName("episodesWatched")]
     public int EpisodesWatched { get; set; }
 
+    [JsonPropertyName("listUpdatedAt")]
     public DateTime? ListUpdatedAt { get; set; }
 
+    [JsonPropertyName("genres")]
     public List<string> Genres { get; set; } = [];
 
+    [JsonPropertyName("malUrl")]
     public string MalUrl => $"https://myanimelist.net/anime/{MalId}";
 
+    [JsonPropertyName("libraryMatch")]
     public LibraryMatchResult LibraryMatch { get; set; } = new();
 
+    [JsonPropertyName("request")]
     public AnimeRequestDto? Request { get; set; }
 }
 
 public class MalListQueryResultDto
 {
+    [JsonPropertyName("malUsername")]
     public string MalUsername { get; set; } = string.Empty;
 
+    [JsonPropertyName("totalCount")]
     public int TotalCount { get; set; }
 
+    [JsonPropertyName("inLibraryCount")]
     public int InLibraryCount { get; set; }
 
+    [JsonPropertyName("missingCount")]
     public int MissingCount { get; set; }
 
+    [JsonPropertyName("filteredCount")]
     public int FilteredCount { get; set; }
 
+    [JsonPropertyName("lastSyncedUtc")]
     public DateTime? LastSyncedUtc { get; set; }
 
+    [JsonPropertyName("items")]
     public List<MalLibraryItemDto> Items { get; set; } = [];
 }
 
@@ -166,36 +200,52 @@ public class AnimeRequest
 
 public class AnimeRequestDto
 {
+    [JsonPropertyName("id")]
     public Guid Id { get; set; }
 
+    [JsonPropertyName("malId")]
     public int MalId { get; set; }
 
+    [JsonPropertyName("title")]
     public string Title { get; set; } = string.Empty;
 
+    [JsonPropertyName("englishTitle")]
     public string? EnglishTitle { get; set; }
 
+    [JsonPropertyName("mediaType")]
     public string MediaType { get; set; } = "tv";
 
+    [JsonPropertyName("pictureUrl")]
     public string? PictureUrl { get; set; }
 
+    [JsonPropertyName("year")]
     public int? Year { get; set; }
 
+    [JsonPropertyName("requestedByUserId")]
     public Guid RequestedByUserId { get; set; }
 
+    [JsonPropertyName("requestedByUsername")]
     public string RequestedByUsername { get; set; } = string.Empty;
 
+    [JsonPropertyName("status")]
     public AnimeRequestStatus Status { get; set; }
 
+    [JsonPropertyName("externalProvider")]
     public string? ExternalProvider { get; set; }
 
+    [JsonPropertyName("externalRequestId")]
     public string? ExternalRequestId { get; set; }
 
+    [JsonPropertyName("externalTmdbId")]
     public int? ExternalTmdbId { get; set; }
 
+    [JsonPropertyName("notes")]
     public string? Notes { get; set; }
 
+    [JsonPropertyName("createdAtUtc")]
     public DateTime CreatedAtUtc { get; set; }
 
+    [JsonPropertyName("updatedAtUtc")]
     public DateTime UpdatedAtUtc { get; set; }
 
     public static AnimeRequestDto FromEntity(AnimeRequest r) => new()
@@ -221,32 +271,43 @@ public class AnimeRequestDto
 
 public class CreateAnimeRequestDto
 {
+    [JsonPropertyName("malId")]
     public int MalId { get; set; }
 
+    [JsonPropertyName("title")]
     public string? Title { get; set; }
 
+    [JsonPropertyName("englishTitle")]
     public string? EnglishTitle { get; set; }
 
+    [JsonPropertyName("mediaType")]
     public string? MediaType { get; set; }
 
+    [JsonPropertyName("pictureUrl")]
     public string? PictureUrl { get; set; }
 
+    [JsonPropertyName("year")]
     public int? Year { get; set; }
 
+    [JsonPropertyName("notes")]
     public string? Notes { get; set; }
 }
 
 public class UpdateAnimeRequestStatusDto
 {
+    [JsonPropertyName("status")]
     public AnimeRequestStatus Status { get; set; }
 
+    [JsonPropertyName("notes")]
     public string? Notes { get; set; }
 }
 
 public class LinkAccountRequestDto
 {
+    [JsonPropertyName("malUsername")]
     public string MalUsername { get; set; } = string.Empty;
 
+    [JsonPropertyName("autoSyncScores")]
     public bool AutoSyncScores { get; set; } = true;
 }
 
@@ -267,9 +328,12 @@ public class JellyseerrRequestOutcome
 
 public class JellyseerrTestResultDto
 {
+    [JsonPropertyName("connected")]
     public bool Connected { get; set; }
 
+    [JsonPropertyName("version")]
     public string? Version { get; set; }
 
+    [JsonPropertyName("message")]
     public string Message { get; set; } = string.Empty;
 }

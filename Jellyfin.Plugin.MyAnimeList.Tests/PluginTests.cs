@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Jellyfin.Plugin.MyAnimeList.Configuration;
 using Jellyfin.Plugin.MyAnimeList.Models;
 using Xunit;
@@ -33,5 +34,21 @@ public class PluginTests
 
         Assert.Contains("Jellyfin.Plugin.MyAnimeList.Configuration.configPage.html", resources);
         Assert.Contains("Jellyfin.Plugin.MyAnimeList.Web.malBrowser.html", resources);
+    }
+
+    [Fact]
+    public void ApiDtos_SerializeAsCamelCaseEvenWithPascalCaseDefaultOptions()
+    {
+        // Jellyfin's default ASP.NET Core JSON serializer uses PropertyNamingPolicy = null (PascalCase).
+        var jellyfinDefaultOptions = new JsonSerializerOptions { PropertyNamingPolicy = null };
+
+        var oauthJson = JsonSerializer.Serialize(new OAuthStartResult { AuthorizeUrl = "https://myanimelist.net/v1/oauth2/authorize", State = "abc" }, jellyfinDefaultOptions);
+        Assert.Contains("\"authorizeUrl\":", oauthJson);
+        Assert.Contains("\"state\":", oauthJson);
+
+        var statusJson = JsonSerializer.Serialize(new UserMalAccountStatusDto { IsLinked = true, ClientIdConfigured = true, MalUsername = "Kriol1234" }, jellyfinDefaultOptions);
+        Assert.Contains("\"isLinked\":true", statusJson);
+        Assert.Contains("\"clientIdConfigured\":true", statusJson);
+        Assert.Contains("\"malUsername\":\"Kriol1234\"", statusJson);
     }
 }

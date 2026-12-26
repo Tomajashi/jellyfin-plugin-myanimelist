@@ -534,11 +534,21 @@
 
             page.querySelector('#malStartOAuthBtn').addEventListener('click', async () => {
                 const msg = page.querySelector('#malAccountMsg');
+                const popup = window.open('about:blank', 'mal_oauth', 'width=640,height=740');
+                msg.textContent = 'Starting MyAnimeList OAuth 2.0 login...';
                 try {
                     const res = await apiFetch('MyAnimeList/Auth/Start', { method: 'POST' });
-                    window.open(res.authorizeUrl, '_blank', 'noopener,width=600,height=720');
-                    msg.textContent = 'Complete login in the MyAnimeList popup window, then click Refresh from MAL.';
+                    const authUrl = res.authorizeUrl || res.AuthorizeUrl;
+                    if (!authUrl) {
+                        if (popup && !popup.closed) popup.close();
+                        throw new Error('Server did not return an authorization URL.');
+                    }
+                    if (popup && !popup.closed) {
+                        popup.location.href = authUrl;
+                    }
+                    msg.innerHTML = 'Complete login in the MyAnimeList popup, then click <strong>Refresh from MAL</strong>. If the popup was blocked, <a target="_blank" rel="noopener" style="color:#38bdf8;" href="' + escapeHtml(authUrl) + '">click here to open MAL login</a>.';
                 } catch (err) {
+                    if (popup && !popup.closed) popup.close();
                     msg.textContent = err.message;
                 }
             });
