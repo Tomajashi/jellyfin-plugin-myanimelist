@@ -199,24 +199,33 @@ public class UserMalAccount
 /// </summary>
 public class UserMalAccountStatusDto
 {
+    [JsonPropertyName("jellyfinUserId")]
     public Guid JellyfinUserId { get; set; }
 
+    [JsonPropertyName("malUsername")]
     public string MalUsername { get; set; } = string.Empty;
 
+    [JsonPropertyName("isLinked")]
     public bool IsLinked { get; set; }
 
+    [JsonPropertyName("oAuthConnected")]
     public bool OAuthConnected { get; set; }
 
+    [JsonPropertyName("autoSyncScores")]
     public bool AutoSyncScores { get; set; }
 
+    [JsonPropertyName("clientIdConfigured")]
     public bool ClientIdConfigured { get; set; }
 
+    [JsonPropertyName("lastSyncedUtc")]
     public DateTime? LastSyncedUtc { get; set; }
 }
 
 public class OAuthStartResult
 {
+    [JsonPropertyName("authorizeUrl")]
     public string AuthorizeUrl { get; set; } = string.Empty;
 
+    [JsonPropertyName("state")]
     public string State { get; set; } = string.Empty;
 }
