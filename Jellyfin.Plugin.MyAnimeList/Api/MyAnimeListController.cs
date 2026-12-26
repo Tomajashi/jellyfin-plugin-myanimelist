@@ -29,6 +29,7 @@ public partial class MyAnimeListController : ControllerBase
     private readonly LibraryMatcherService _libraryMatcher;
     private readonly AnimeRequestService _requestService;
     private readonly AnimeRequestRepository _requestRepository;
+    private readonly ManualMatchRepository _manualMatchRepository;
     private readonly IJellyseerrClient _jellyseerrClient;
     private readonly ScoreSyncService _scoreSyncService;
     private readonly IRatingsPluginBridge _ratingsBridge;
@@ -42,6 +43,7 @@ public partial class MyAnimeListController : ControllerBase
         LibraryMatcherService libraryMatcher,
         AnimeRequestService requestService,
         AnimeRequestRepository requestRepository,
+        ManualMatchRepository manualMatchRepository,
         IJellyseerrClient jellyseerrClient,
         ScoreSyncService scoreSyncService,
         IRatingsPluginBridge ratingsBridge,
@@ -54,6 +56,7 @@ public partial class MyAnimeListController : ControllerBase
         _libraryMatcher = libraryMatcher;
         _requestService = requestService;
         _requestRepository = requestRepository;
+        _manualMatchRepository = manualMatchRepository;
         _jellyseerrClient = jellyseerrClient;
         _scoreSyncService = scoreSyncService;
         _ratingsBridge = ratingsBridge;
@@ -362,6 +365,68 @@ public partial class MyAnimeListController : ControllerBase
         }
 
         return Ok(_libraryMatcher.GetUserLibraries(targetUserId));
+    }
+
+    [HttpGet("Library/Search")]
+    [Authorize]
+    public async Task<ActionResult<List<LibrarySearchItemDto>>> SearchJellyfinLibrary(
+        [FromQuery] string? q = null,
+        [FromQuery] int limit = 25,
+        [FromQuery] Guid? userId = null)
+    {
+        var targetUserId = await ResolveTargetUserIdAsync(userId).ConfigureAwait(false);
+        if (targetUserId == Guid.Empty)
+        {
+            return Unauthorized(new { error = "Could not determine Jellyfin user." });
+        }
+
+        return Ok(_libraryMatcher.SearchLibraryCandidates(targetUserId, q, limit));
+    }
+
+    [HttpGet("Matches")]
+    [Authorize]
+    public ActionResult<List<ManualMatchRecord>> GetManualMatches()
+    {
+        return Ok(_manualMatchRepository.GetAll());
+    }
+
+    [HttpPost("Matches")]
+    [Authorize]
+    public async Task<ActionResult<ManualMatchRecord>> SetManualMatch(
+        [FromBody] SetManualMatchRequestDto request,
+        [FromQuery] Guid? userId = null)
+    {
+        var targetUserId = await ResolveTargetUserIdAsync(userId).ConfigureAwait(false);
+        if (targetUserId == Guid.Empty)
+        {
+            return Unauthorized(new { error = "Could not determine Jellyfin user." });
+        }
+
+        if (request.MalId <= 0 || request.JellyfinItemId == Guid.Empty)
+        {
+            return BadRequest(new { error = "Both malId and jellyfinItemId are required." });
+        }
+
+        var candidate = _libraryMatcher
+            .GetLibraryCandidates(targetUserId)
+            .FirstOrDefault(c => c.ItemId == request.JellyfinItemId);
+
+        if (candidate == null)
+        {
+            return NotFound(new { error = "Selected Jellyfin library item was not found." });
+        }
+
+        var saved = _manualMatchRepository.SetMatch(request.MalId, candidate.ItemId, candidate.Name);
+        _requestRepository.MarkAvailableForMalIds([request.MalId]);
+        return Ok(saved);
+    }
+
+    [HttpDelete("Matches/{malId:int}")]
+    [Authorize]
+    public ActionResult DeleteManualMatch([FromRoute] int malId)
+    {
+        var removed = _manualMatchRepository.RemoveMatch(malId);
+        return Ok(new { removed, malId });
     }
 
     [HttpGet("LibraryNotOnMal")]
