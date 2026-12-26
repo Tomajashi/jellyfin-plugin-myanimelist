@@ -29,6 +29,14 @@
         .mal-badge.in-lib { background: rgba(34,197,94,0.2); color: #86efac; }
         .mal-badge.missing { background: rgba(249,115,22,0.2); color: #fdba74; }
         .mal-badge.requested { background: rgba(59,130,246,0.25); color: #93c5fd; }
+        .mal-badge.nsfw { background: rgba(239,68,68,0.25); color: #fca5a5; }
+        .mal-filter-group { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+        .mal-filter-label { font-size: 0.78rem; color: #9ca3af; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; margin-right: 4px; }
+        .mal-chip { background: rgba(255,255,255,0.07); color: #e5e7eb; border: 1px solid rgba(255,255,255,0.14); border-radius: 999px; padding: 6px 13px; cursor: pointer; font-size: 0.84rem; font-weight: 600; transition: all 0.12s ease; }
+        .mal-chip:hover { background: rgba(255,255,255,0.14); }
+        .mal-chip.active { background: #00a4dc; border-color: #00a4dc; color: #fff; }
+        .mal-chip.nsfw-active { background: rgba(239,68,68,0.85); border-color: rgba(239,68,68,0.9); color: #fff; }
+        .mal-filter-rows { display: flex; flex-direction: column; gap: 10px; }
         .mal-actions { margin-top: auto; padding-top: 8px; display: flex; gap: 8px; }
         .mal-btn { background: #00a4dc; color: #fff; border: 0; border-radius: 6px; padding: 7px 12px; cursor: pointer; font-size: 0.85rem; font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
         .mal-btn.secondary { background: rgba(255,255,255,0.12); color: #f3f4f6; }
@@ -79,30 +87,52 @@
                     </div>
                 </div>
 
-                <div class="mal-card-surface">
-                    <div class="mal-row">
-                        <label class="mal-toggle-label">
-                            <input id="malHideInLibrary" type="checkbox" checked />
-                            <span>Hide anime already in library</span>
-                        </label>
-                        <select id="malStatusFilter" class="mal-input">
-                            <option value="all">All Statuses</option>
-                            <option value="watching">Watching</option>
-                            <option value="plan_to_watch">Plan to Watch</option>
-                            <option value="completed">Completed</option>
-                            <option value="on_hold">On Hold</option>
-                            <option value="dropped">Dropped</option>
-                        </select>
-                        <select id="malSortSelect" class="mal-input">
-                            <option value="updated_desc">Recently Updated</option>
-                            <option value="score_desc">My Score (High -> Low)</option>
-                            <option value="mean_desc">MAL Mean Score</option>
-                            <option value="title_asc">Title (A - Z)</option>
-                            <option value="year_desc">Release Year (Newest)</option>
-                        </select>
-                        <input id="malSearchInput" class="mal-input" type="search" placeholder="Search title..." style="flex:1; min-width: 180px;" />
+                <div class="mal-card-surface mal-filter-rows">
+                    <div class="mal-filter-group" id="malLibraryFilterGroup">
+                        <span class="mal-filter-label">Library:</span>
+                        <button type="button" class="mal-chip" data-lib="all">Show All</button>
+                        <button type="button" class="mal-chip active" data-lib="hide_in_library">Hide in Library</button>
+                        <button type="button" class="mal-chip" data-lib="hide_not_in_library">Hide Not in Library</button>
                     </div>
-                    <div id="malListStats" class="mal-stats"></div>
+
+                    <div class="mal-filter-group" id="malStatusFilterGroup">
+                        <span class="mal-filter-label">MAL Status:</span>
+                        <button type="button" class="mal-chip active" data-status="all">All</button>
+                        <button type="button" class="mal-chip" data-status="watching">Watching</button>
+                        <button type="button" class="mal-chip" data-status="plan_to_watch">Plan to Watch</button>
+                        <button type="button" class="mal-chip" data-status="completed">Completed</button>
+                        <button type="button" class="mal-chip" data-status="on_hold">On Hold</button>
+                        <button type="button" class="mal-chip" data-status="dropped">Dropped</button>
+                    </div>
+
+                    <div class="mal-row" style="justify-content: space-between;">
+                        <div class="mal-filter-group" id="malNsfwFilterGroup">
+                            <span class="mal-filter-label">NSFW:</span>
+                            <button type="button" class="mal-chip active" data-nsfw="hide">Hide NSFW</button>
+                            <button type="button" class="mal-chip" data-nsfw="all">Show All</button>
+                            <button type="button" class="mal-chip" data-nsfw="only">Only NSFW</button>
+                        </div>
+
+                        <div class="mal-row" style="flex: 1; justify-content: flex-end;">
+                            <select id="malMediaTypeFilter" class="mal-input">
+                                <option value="all">All Types</option>
+                                <option value="tv">TV</option>
+                                <option value="movie">Movie</option>
+                                <option value="ova">OVA</option>
+                                <option value="ona">ONA</option>
+                                <option value="special">Special</option>
+                            </select>
+                            <select id="malSortSelect" class="mal-input">
+                                <option value="updated_desc">Recently Updated</option>
+                                <option value="score_desc">My Score (High -&gt; Low)</option>
+                                <option value="mean_desc">MAL Mean Score</option>
+                                <option value="title_asc">Title (A - Z)</option>
+                                <option value="year_desc">Release Year (Newest)</option>
+                            </select>
+                            <input id="malSearchInput" class="mal-input" type="search" placeholder="Search title..." style="min-width: 190px; flex: 1; max-width: 300px;" />
+                        </div>
+                    </div>
+                    <div id="malListStats" class="mal-stats" style="margin: 4px 0 0;"></div>
                 </div>
 
                 <div id="malAnimeGrid" class="mal-grid"></div>
@@ -432,17 +462,40 @@
                 }
             }
 
+            const filterState = {
+                libraryFilter: 'hide_in_library',
+                status: 'all',
+                nsfw: 'hide',
+            };
+
+            function updateStatusChipLabels(statusCounts, totalCount) {
+                const labels = {
+                    all: 'All',
+                    watching: 'Watching',
+                    plan_to_watch: 'Plan to Watch',
+                    completed: 'Completed',
+                    on_hold: 'On Hold',
+                    dropped: 'Dropped',
+                };
+                page.querySelectorAll('#malStatusFilterGroup .mal-chip').forEach(btn => {
+                    const key = btn.dataset.status;
+                    const count = key === 'all' ? totalCount : (statusCounts && statusCounts[key] !== undefined ? statusCounts[key] : null);
+                    btn.textContent = count !== null ? (labels[key] + ' (' + count + ')') : labels[key];
+                });
+            }
+
             async function loadAnimeList(forceRefresh) {
                 const grid = page.querySelector('#malAnimeGrid');
                 const stats = page.querySelector('#malListStats');
-                const hide = page.querySelector('#malHideInLibrary').checked;
-                const status = page.querySelector('#malStatusFilter').value;
                 const sort = page.querySelector('#malSortSelect').value;
+                const mediaType = page.querySelector('#malMediaTypeFilter').value;
                 const search = page.querySelector('#malSearchInput').value.trim();
 
                 const qs = new URLSearchParams({
-                    hideInLibrary: String(hide),
-                    status: status,
+                    libraryFilter: filterState.libraryFilter,
+                    status: filterState.status,
+                    nsfw: filterState.nsfw,
+                    mediaType: mediaType,
                     sort: sort,
                     refresh: String(!!forceRefresh)
                 });
@@ -451,10 +504,12 @@
                 grid.innerHTML = '<p style="color:#9ca3af;">Loading MyAnimeList &amp; scanning Jellyfin library...</p>';
                 try {
                     const data = await apiFetch('MyAnimeList/List?' + qs.toString());
+                    updateStatusChipLabels(data.statusCounts, data.totalCount);
                     stats.innerHTML =
                         '<span class="mal-pill">Total MAL: <strong>' + data.totalCount + '</strong></span>' +
                         '<span class="mal-pill ok">In Library: <strong>' + data.inLibraryCount + '</strong></span>' +
                         '<span class="mal-pill warn">Missing: <strong>' + data.missingCount + '</strong></span>' +
+                        (data.nsfwCount > 0 ? '<span class="mal-pill">NSFW: <strong>' + data.nsfwCount + '</strong></span>' : '') +
                         '<span class="mal-pill">Showing: <strong>' + data.filteredCount + '</strong></span>';
 
                     if (!data.items || data.items.length === 0) {
@@ -471,6 +526,10 @@
 
                         if (!inLib && req) {
                             badgeHtml += ' <span class="mal-badge requested">' + escapeHtml(req.status) + '</span>';
+                        }
+
+                        if (item.isNsfw) {
+                            badgeHtml += ' <span class="mal-badge nsfw">NSFW</span>';
                         }
 
                         let actionHtml = '';
@@ -599,8 +658,37 @@
             });
 
             page.querySelector('#malRefreshListBtn').addEventListener('click', () => loadAnimeList(true));
-            page.querySelector('#malHideInLibrary').addEventListener('change', () => loadAnimeList(false));
-            page.querySelector('#malStatusFilter').addEventListener('change', () => loadAnimeList(false));
+
+            page.querySelectorAll('#malLibraryFilterGroup .mal-chip').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    filterState.libraryFilter = btn.dataset.lib;
+                    page.querySelectorAll('#malLibraryFilterGroup .mal-chip').forEach(b => b.classList.toggle('active', b === btn));
+                    loadAnimeList(false);
+                });
+            });
+
+            page.querySelectorAll('#malStatusFilterGroup .mal-chip').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    filterState.status = btn.dataset.status;
+                    page.querySelectorAll('#malStatusFilterGroup .mal-chip').forEach(b => b.classList.toggle('active', b === btn));
+                    loadAnimeList(false);
+                });
+            });
+
+            page.querySelectorAll('#malNsfwFilterGroup .mal-chip').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    filterState.nsfw = btn.dataset.nsfw;
+                    page.querySelectorAll('#malNsfwFilterGroup .mal-chip').forEach(b => {
+                        b.classList.remove('active', 'nsfw-active');
+                        if (b === btn) {
+                            b.classList.add(btn.dataset.nsfw === 'only' ? 'nsfw-active' : 'active');
+                        }
+                    });
+                    loadAnimeList(false);
+                });
+            });
+
+            page.querySelector('#malMediaTypeFilter').addEventListener('change', () => loadAnimeList(false));
             page.querySelector('#malSortSelect').addEventListener('change', () => loadAnimeList(false));
 
             let searchTimer = null;
