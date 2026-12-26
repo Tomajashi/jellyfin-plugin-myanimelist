@@ -35,5 +35,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<LibraryMatcherService>();
         serviceCollection.AddSingleton<IJellyseerrClient, JellyseerrClient>();
         serviceCollection.AddSingleton<AnimeRequestService>();
+        serviceCollection.AddSingleton<IRatingsPluginBridge, RatingsPluginBridge>();
+        serviceCollection.AddSingleton<ScoreSyncService>();
     }
 }
