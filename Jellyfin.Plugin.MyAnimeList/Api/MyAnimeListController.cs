@@ -26,6 +26,7 @@ public class MyAnimeListController : ControllerBase
     private readonly AnimeRequestService _requestService;
     private readonly AnimeRequestRepository _requestRepository;
     private readonly IJellyseerrClient _jellyseerrClient;
+    private readonly ScoreSyncService _scoreSyncService;
     private readonly IUserManager _userManager;
     private readonly ILogger<MyAnimeListController> _logger;
 
@@ -35,6 +36,7 @@ public class MyAnimeListController : ControllerBase
         AnimeRequestService requestService,
         AnimeRequestRepository requestRepository,
         IJellyseerrClient jellyseerrClient,
+        ScoreSyncService scoreSyncService,
         IUserManager userManager,
         ILogger<MyAnimeListController> logger)
     {
@@ -43,6 +45,7 @@ public class MyAnimeListController : ControllerBase
         _requestService = requestService;
         _requestRepository = requestRepository;
         _jellyseerrClient = jellyseerrClient;
+        _scoreSyncService = scoreSyncService;
         _userManager = userManager;
         _logger = logger;
     }
@@ -385,6 +388,43 @@ public class MyAnimeListController : ControllerBase
     {
         var result = await _jellyseerrClient.TestConnectionAsync(cancellationToken).ConfigureAwait(false);
         return Ok(result);
+    }
+
+    [HttpGet("Sync/Status")]
+    [Authorize]
+    public ActionResult<ScoreSyncStatusDto> GetScoreSyncStatus()
+    {
+        return Ok(_scoreSyncService.GetStatus());
+    }
+
+    [HttpPost("Sync/Scores")]
+    [Authorize]
+    public async Task<ActionResult<ScoreSyncSummaryDto>> SyncScores(
+        [FromBody] ScoreSyncRequestDto? request = null,
+        [FromQuery] Guid? userId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var targetUserId = ResolveTargetUserId(userId);
+        if (targetUserId == Guid.Empty)
+        {
+            return Unauthorized(new { error = "Could not determine Jellyfin user." });
+        }
+
+        try
+        {
+            var summary = await _scoreSyncService.SyncUserAsync(
+                targetUserId,
+                dryRun: request?.DryRun ?? false,
+                directionOverride: request?.Direction,
+                conflictStrategyOverride: request?.ConflictStrategy,
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+            return Ok(summary);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Score sync failed for user {UserId}", targetUserId);
+            return BadRequest(new { error = ex.Message });
+        }
     }
 
     protected Guid ResolveTargetUserId(Guid? requestedUserId)

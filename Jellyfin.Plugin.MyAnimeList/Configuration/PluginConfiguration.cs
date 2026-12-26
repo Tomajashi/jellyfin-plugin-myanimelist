@@ -1,3 +1,4 @@
+using Jellyfin.Plugin.MyAnimeList.Models;
 using MediaBrowser.Model.Plugins;
 
 namespace Jellyfin.Plugin.MyAnimeList.Configuration;
@@ -56,4 +57,29 @@ public class PluginConfiguration : BasePluginConfiguration
     /// Gets or sets a value indicating whether built-in requests are automatically marked Approved.
     /// </summary>
     public bool AutoApproveBuiltInRequests { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether automatic score synchronization is enabled.
+    /// </summary>
+    public bool EnableScoreSync { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets the default score synchronization direction.
+    /// </summary>
+    public ScoreSyncDirection ScoreSyncDirection { get; set; } = ScoreSyncDirection.Bidirectional;
+
+    /// <summary>
+    /// Gets or sets how conflicts are resolved when both MAL and Jellyfin have differing scores.
+    /// </summary>
+    public ScoreConflictStrategy ScoreConflictStrategy { get; set; } = ScoreConflictStrategy.PreferNewest;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether to integrate with K3ntas/jellyfin-plugin-ratings.
+    /// </summary>
+    public bool SyncWithRatingsPlugin { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether to also read/mirror Jellyfin's native UserData.Rating field.
+    /// </summary>
+    public bool MirrorToNativeJellyfinRating { get; set; } = true;
 }
