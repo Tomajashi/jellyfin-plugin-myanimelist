@@ -26,4 +26,9 @@ public class PluginConfiguration : BasePluginConfiguration
     /// Gets or sets the cache duration in minutes for fetched MAL anime lists.
     /// </summary>
     public int ListCacheMinutes { get; set; } = 30;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether NSFW entries should be requested from the MAL API.
+    /// </summary>
+    public bool IncludeNsfw { get; set; }
 }
